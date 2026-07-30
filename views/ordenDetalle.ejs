@@ -19,17 +19,17 @@
             transform: scale(1.05);
         }
         .video-container {
-            position: relative;
-            padding-bottom: 56.25%;
-            height: 0;
-            overflow: hidden;
+            max-width: 100%;
+            margin: 0 auto;
         }
         .video-container video {
-            position: absolute;
-            top: 0;
-            left: 0;
             width: 100%;
-            height: 100%;
+            max-height: 500px;
+            object-fit: contain;
+            background-color: #000;
+        }
+        .video-container video:fullscreen {
+            object-fit: contain;
         }
     </style>
 </head>
@@ -49,9 +49,15 @@
                         <p class="text-muted mb-0">
                             Creada: <%= orden.fecha_creacion %> |
                             Servicio: <%= orden.fecha_servicio || 'Pendiente' %> |
-                            <span class="badge <%= orden.estado === 'completada' ? 'bg-success' : 'bg-warning' %>">
-                                <%= orden.estado %>
-                            </span>
+                            <% if (orden.estado === 'en_seguimiento') { %>
+                                <span class="badge bg-danger">Seguimiento</span>
+                            <% } else if (orden.estado === 'completada') { %>
+                                <span class="badge bg-success">Completada</span>
+                            <% } else if (orden.estado === 'Abierto') { %>
+                                <span class="badge bg-warning text-dark">Abierto</span>
+                            <% } else { %>
+                                <span class="badge bg-secondary"><%= orden.estado %></span>
+                            <% } %>
                         </p>
                     </div>
                     <div class="text-end">
@@ -60,18 +66,31 @@
                                 <i class="bi bi-arrow-left"></i> Volver
                             </button>
                         </form>
-                        <% if (orden.estado === 'completada') { %>
+                        <% if (orden.estado === 'Abierto' || orden.estado === 'en_seguimiento') { %>
+                        <a class="btn btn-outline-primary btn-sm" href="/imprimir-orden/<%= orden.folio %>" target="_blank">
+                            <i class="bi bi-printer"></i> Imprimir
+                        </a>
+                        <% } %>
+
+                        <% if (orden.estado === 'completada' || orden.estado === 'en_seguimiento') { %>
                         <button class="btn btn-primary btn-sm" onclick="regenerarPDF()">
-                            <i class="bi bi-file-pdf"></i> PDF
+                            <i class="bi bi-file-pdf"></i> PDF Actual
                         </button>
-                        <% if (userRole === 1) { %>
+                        <% } %>
+
+                        <% if (orden.razon_no_completado || orden.piezas_en_espera) { %>
+                        <button class="btn btn-warning btn-sm" onclick="regenerarPDFSeguimiento()" title="Ver PDF de cuando estuvo en seguimiento">
+                            <i class="bi bi-file-pdf"></i> PDF Seguimiento
+                        </button>
+                        <% } %>
+
+                        <% if ((orden.estado === 'completada' || orden.estado === 'en_seguimiento') && userRole === 1) { %>
                         <form action="/verCambios" method="POST" style="display: inline;">
                             <input type="hidden" name="ordenId" value="<%= orden.folio %>">
-                            <button type="submit" class="btn btn-warning btn-sm">
+                            <button type="submit" class="btn btn-dark btn-sm">
                                 <i class="bi bi-arrow-left-right"></i> Cambios
                             </button>
                         </form>
-                        <% } %>
                         <% } %>
                     </div>
                 </div>
@@ -94,6 +113,23 @@
                         <p><strong>Teléfono:</strong> <%= orden.cliente_telefono || 'N/A' %></p>
                     </div>
                 </div>
+
+                <!-- Dirección del Servicio -->
+                <% if (orden.calle_num_ext || orden.colonia_localidad) { %>
+                <div class="card mb-3">
+                    <div class="card-header bg-success text-white">
+                        <i class="bi bi-geo-alt"></i> Dirección del Servicio
+                    </div>
+                    <div class="card-body">
+                        <p class="mb-1"><%= orden.calle_num_ext || '' %><%= orden.no_int ? ' Int. ' + orden.no_int : '' %></p>
+                        <p class="mb-1"><%= orden.colonia_localidad || '' %></p>
+                        <p class="mb-1"><%= orden.ciudad || '' %><%= orden.codigo_postal ? ' CP ' + orden.codigo_postal : '' %></p>
+                        <% if (orden.referencia_dir) { %>
+                        <p class="mb-0"><small class="text-muted"><i class="bi bi-info-circle"></i> <%= orden.referencia_dir %></small></p>
+                        <% } %>
+                    </div>
+                </div>
+                <% } %>
 
                 <!-- Datos del Equipo -->
                 <div class="card mb-3">
@@ -141,17 +177,18 @@
                 </div>
                 <% } %>
 
-                <!-- Piezas Dañadas -->
+                <!-- Refacciones Utilizadas -->
                 <% if (piezas && piezas.length > 0 && piezas[0].no_parte) { %>
                 <div class="card mb-3">
                     <div class="card-header bg-warning">
-                        <i class="bi bi-wrench"></i> Piezas Utilizadas
+                        <i class="bi bi-tools"></i> Refacciones Utilizadas
                     </div>
                     <div class="card-body">
                         <table class="table table-sm">
                             <thead>
                                 <tr>
                                     <th>No. Parte</th>
+                                    <th>Marca</th>
                                     <th>Cantidad</th>
                                     <th>Descripción</th>
                                 </tr>
@@ -161,6 +198,7 @@
                                 <% if (p.no_parte) { %>
                                 <tr>
                                     <td><%= p.no_parte %></td>
+                                    <td><span class="badge bg-secondary"><%= p.marca || 'N/A' %></span></td>
                                     <td><%= p.cantidad %></td>
                                     <td><%= p.descripcion %></td>
                                 </tr>
@@ -207,33 +245,13 @@
                 </div>
 
                 <!-- Comentarios Adicionales -->
-                <% if (orden.comentarios || orden.modified_fields) { %>
+                <% if (orden.comentarios) { %>
                 <div class="card mb-3">
                     <div class="card-header">
                         <i class="bi bi-chat-left-text"></i> Comentarios Adicionales
                     </div>
                     <div class="card-body">
-                        <% if (orden.comentarios) { %>
                         <p><%= orden.comentarios %></p>
-                        <% } %>
-
-                        <!-- Mostrar cambios si la orden fue modificada -->
-                        <% if (orden.modified_fields) { %>
-                            <hr>
-                            <div class="alert alert-warning mb-0">
-                                <h6 class="alert-heading">
-                                    <i class="bi bi-exclamation-triangle-fill"></i>
-                                    Orden Modificada Después de Completada
-                                </h6>
-                                <p class="mb-2">
-                                    <strong>Fecha:</strong> <%= new Date(orden.modified_at).toLocaleString('es-MX') %>
-                                </p>
-                                <p class="mb-0">
-                                    <strong>Cambios realizados:</strong><br>
-                                    <%= orden.modified_fields.split(' | ').join('<br>') %>
-                                </p>
-                            </div>
-                        <% } %>
                     </div>
                 </div>
                 <% } %>
@@ -249,7 +267,7 @@
                             <% fotos.forEach((foto, index) => { %>
                             <div class="col-md-6 mb-3">
                                 <img
-                                    src="/<%= foto.ruta %>"
+                                    src="/archivos/<%= foto.ruta.split('/')[2] %>/<%= foto.ruta.split('/')[3] %>"
                                     alt="<%= foto.nombre_original %>"
                                     class="foto-thumbnail"
                                     data-bs-toggle="modal"
@@ -269,7 +287,7 @@
                                             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                                         </div>
                                         <div class="modal-body text-center">
-                                            <img src="/<%= foto.ruta %>" class="img-fluid" alt="<%= foto.nombre_original %>">
+                                            <img src="/archivos/<%= foto.ruta.split('/')[2] %>/<%= foto.ruta.split('/')[3] %>" class="img-fluid" alt="<%= foto.nombre_original %>">
                                         </div>
                                     </div>
                                 </div>
@@ -277,11 +295,6 @@
                             <% }); %>
                         </div>
                     </div>
-                </div>
-                <% } else { %>
-                <div class="alert alert-info">
-                    <i class="bi bi-info-circle"></i>
-                    <%= orden.estado !== 'completada' ? 'Las fotos se agregarán cuando el técnico complete la orden.' : 'No hay fotos adjuntas a esta orden.' %>
                 </div>
                 <% } %>
 
@@ -297,13 +310,21 @@
                             <h6><%= video.nombre_original %></h6>
                             <div class="video-container">
                                 <video controls>
-                                    <source src="/<%= video.ruta %>" type="video/mp4">
+                                    <source src="/archivos/<%= video.ruta.split('/')[2] %>/<%= video.ruta.split('/')[3] %>" type="video/mp4">
                                     Tu navegador no soporta el elemento de video.
                                 </video>
                             </div>
                         </div>
                         <% }); %>
                     </div>
+                </div>
+                <% } %>
+
+                <!-- Mensaje solo si NO hay fotos NI videos -->
+                <% if ((!fotos || fotos.length === 0) && (!videos || videos.length === 0)) { %>
+                <div class="alert alert-info">
+                    <i class="bi bi-info-circle"></i>
+                    <%= orden.estado !== 'completada' ? 'Los archivos (fotos/videos) se agregarán cuando el técnico complete la orden.' : 'No hay archivos adjuntos a esta orden.' %>
                 </div>
                 <% } %>
             </div>
@@ -315,6 +336,11 @@
         function regenerarPDF() {
             const folio = '<%= orden.folio %>';
             window.location.href = `/regenerar-pdf/${folio}`;
+        }
+
+        function regenerarPDFSeguimiento() {
+            const folio = '<%= orden.folio %>';
+            window.location.href = `/regenerar-pdf-seguimiento/${folio}`;
         }
     </script>
 </body>

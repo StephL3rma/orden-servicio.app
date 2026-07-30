@@ -1,10 +1,84 @@
 <%-include("./partials/header.ejs", { mostrarBoton3: true }) %>
-<h1>Orden guardada y enviada por email</h1>
 
+<style>
+  .success-card {
+    background: white;
+    border-radius: 14px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+    padding: 36px 24px;
+    text-align: center;
+    margin: 20px auto 14px;
+    max-width: 520px;
+  }
+  .success-icon {
+    width: 72px; height: 72px;
+    background: #dcfce7; color: #15803d;
+    border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 2.2rem;
+    margin-bottom: 16px;
+  }
+  .success-title {
+    font-size: 1.25rem; font-weight: 700; color: #1a2332;
+    margin: 0 0 6px;
+  }
+  .success-text {
+    color: #6b7280; font-size: 0.92rem;
+    margin: 0 0 22px;
+  }
 
+  .actions {
+    display: flex; flex-direction: column; gap: 10px;
+    max-width: 520px; margin: 0 auto;
+  }
+  .btn-download {
+    width: 100%;
+    background: linear-gradient(135deg, #035277 0%, #0a7ea4 100%);
+    color: white; border: none;
+    padding: 14px; border-radius: 10px;
+    font-size: 0.95rem; font-weight: 600;
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn-download:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(3,82,119,0.3); }
+  .btn-back {
+    width: 100%;
+    background: white;
+    color: #6b7280;
+    border: 1.5px solid #e5e7eb;
+    padding: 12px; border-radius: 10px;
+    font-size: 0.9rem; font-weight: 600;
+    text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn-back:hover { background: #f8fafc; color: #1a2332; }
+</style>
 
-<form action="/logoutFin" method="post">
-    <button type="submit">Salir y descargar reporte</button>
-</form>
+<div class="success-card">
+  <div class="success-icon"><i class="bi bi-check-lg"></i></div>
+  <h1 class="success-title">¡Orden guardada!</h1>
+  <p class="success-text">La orden se guardó correctamente y se envió por correo al cliente.</p>
+</div>
+
+<div class="actions">
+  <button class="btn-download" type="button" onclick="descargarPDF()">
+    <i class="bi bi-download"></i> Descargar PDF y volver al inicio
+  </button>
+  <a href="/historialPendientesTecnico" class="btn-back">
+    <i class="bi bi-arrow-left"></i> Volver sin descargar
+  </a>
+</div>
+
+<script>
+  function descargarPDF() {
+    const iframe = document.createElement('iframe');
+    iframe.style.display = 'none';
+    iframe.src = '/descargar-pdf';
+    document.body.appendChild(iframe);
+    setTimeout(() => { window.location.href = '/historialPendientesTecnico'; }, 500);
+  }
+</script>
+
+      </main>
 
 <%-include("./partials/footer.ejs") %>

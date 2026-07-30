@@ -1,197 +1,701 @@
 <%-include('./partials/header.ejs', { mostrarBoton3: true }) %>
 
-      <p class="lead">Seguimiento</p>
-    </div>
-    <div class="py-5">   
-      <div class="col-md-10 col-lg-12" style="margin-left: 20px" style="margin-right: 30px;">
-        <form class="needs-validation" action="enviarOrden" method="post" enctype="multipart/form-data">
-          <!-- Cola de pagina1.ejs valores seleccionados -->
-          <input type="hidden" class="form-control" name="create_at" value="<%= create_at%>">
-          <input type="hidden" class="form-control" name="idCliente" value="<%= idCliente%>">
-          <input type="hidden" class="form-control" name="clienteActual" value="<%= clienteActual %>">
-          <input type="hidden" class="form-control" name="folio" value="<%= folio%>">
-          <% checkSelectedo.forEach(function(valor) { %>
-          <input type="hidden" name="checkSelectedo[]" value="<%= valor %>">
-          <% }); %>
-          <input type="hidden" class="form-control" name="tipo" value="<%= tipo%>">
-          <input type="hidden" class="form-control" name="marca" value="<%= marca%>">
-          <input type="hidden" class="form-control" name="modelo" value="<%=modelo %>">
-          <input type="hidden" class="form-control" name="serie" value="<%=serie %>">
-          <input type="hidden" class="form-control" name="voltaje" value="<%= voltaje%>">
-          <input type="hidden" class="form-control" name="amperaje" value="<%= amperaje%>">
-          <input type="hidden" class="form-control" name="watts" value="<%= watts%>">
-          <input type="hidden" class="form-control" name="presion" value="<%=presion %>">
-          <input type="hidden" class="form-control" name="encargado" id="userTecnico" value="<%=encargado %>">
-          <input type="hidden" class="form-control" name="fallas" value="<%=fallas %>">
-          <input type="hidden" class="form-control" name="descripcion" value="<%= descripcion%>">
-          <!-- fin cola de pagina1.ejs valores seleccionados -->
-          <div class="row g-3">
-
-            <h4 class="mb-3">Especificaciones técnicas del equipo</h4>
-          <form id="miFormulario" method="post" action="/tu-ruta"></form>
-           
-            <div id="partesUtilizadas">
-              <%
-    /*
-            <div class="col-8">
-              <label class="form-label">Número de cada parte utilizada</label>
-              <input type="text" class="form-control" name="parteUtilizada" required>
-            </div>
-
-            <div class="col-md-3">
-              <label class="form-label">Repuestos necesitados</label>
-              <input type="number" class="form-control" name="repuestosUsados">
-            </div>
-
-            <div class="col-12">
-              <label class="form-label">Descripción de la pieza</label>
-              <input type="text" class="form-control" name="descripcionPieza">
-            </div>
-             */
-    %>
-           </div>
-           
-          <button type="button" id="agregarParte">Agregar Parte Utilizada</button>
-
-          <hr class="my-4">
-
-          <div class="col-12">
-            <div class="form-group">
-                <label>📸 Subir fotos/videos (máximo 10 archivos):</label>
-                <input type="file" name="archivos" accept="image/*,video/*" class="form-control" multiple>
-                <small class="form-text text-muted">Formatos permitidos: JPG, PNG, GIF, MP4, MOV, AVI, WEBM (máx. 50MB por archivo)</small>
-              </div>
-          </div>
-          <div class="col-12">
-            <div class="form-group">
-            <label class="form-label">Comentarios adicionales</label>
-            <input type="text" class="form-control" name="comentarios">
-          </div>  
-          </div>
-
-          <hr class="my-4">
-
-          <div class="alert alert-secondary text-center fw-bold p-4 shadow-lg rounded">
-            <h5 class="mb-3 text-uppercase"><strong>CLIENTE/USUARIO:</strong></h5>
-            <p class="mb-0">
-              SE ME INDICÓ EL PROBLEMA DEL EQUIPO Y LA REPARACIÓN DESCRITA EN LA
-              ORDEN DE SERVICIO. SE ME MOSTRARON LAS REFACCIONES NUEVAS A UTILIZARSE
-              QUEDANDO EL EQUIPO FUNCIONANDO Y A MI ENTERA SATISFACCIÓN.
-            </p>
-          </div>
-    
-           <!-- Sección 9: Firmas -->
-           <div class="card mb-3">
-            <div class="card-header bg-azul-rey text-white">FIRMAS</div>
-            <div class="card-body text-center">
-              <div class="row">
-                <div class="col-md-6">
-                  <label class="form-label">Firma del técnico</label>
-                  <canvas id="signature-padTecnico" class="firma-canvas border" width="300" height="150" name="canvaTecnicoFirma"></canvas>
-                  <br />
-                  <button type="button" id="clearTecnico" class="btn btn-danger btn-sm mt-2">
-                    Borrar firma
-                  </button> 
-                </div>
-                <div class="col-md-6">
-                  <label class="form-label">Firma del cliente</label>
-                  <canvas id="signature-padCliente" class="firma-canvas border" width="300" height="150" name="canvaClienteFirma"></canvas>
-                  <br />
-                  <button type="button" id="clearCliente" class="btn btn-danger btn-sm mt-2">
-                    Borrar firma
-                  </button>
-                 
-                </div>
-              </div>
-              
-            </div>
-         
-          </div>
-          
-          <button class="w-100 btn btn-primary btn-lg" type="submit" id="saveAll">Enviar Orden</button>
-
-          
-        </form>
-      </div>
-    </div>
-  </main>
- 
- <script src="/js/signature-pad.js"></script>
- <script>
-  let contador = 0; 
-  document.getElementById('agregarParte').addEventListener('click', function() {
-    const partesUtilizadasDiv = document.getElementById('partesUtilizadas');
-    const nuevaParte = document.createElement('div');
-    nuevaParte.classList.add('parte-utilizada');
-    
-    const labelNumero = document.createElement('label');
-    labelNumero.textContent = 'Número: ';
-    const inputNumero = document.createElement('input');
-    inputNumero.type = 'text';
-    inputNumero.name = `partesUtilizadas[${contador}][numero]`;
-    inputNumero.required = true;
-    inputNumero.classList.add('input-estilo');
-    inputNumero.placeholder = 'Ingrese el número';
-    
-    const labelRepuesto = document.createElement('label');
-    labelRepuesto.textContent = 'Cantidad: ';
-    const inputRepuesto = document.createElement('input');
-    inputRepuesto.type = 'number';
-    inputRepuesto.pattern="[0-9]*";
-    inputRepuesto.name = `partesUtilizadas[${contador}][repuesto]`;
-    inputRepuesto.required = true;
-    inputRepuesto.classList.add('input-estilo');
-    inputRepuesto.placeholder = 'cantidad de respuestos';
-    
-    const labelDescripcion = document.createElement('label');
-    labelDescripcion.textContent = 'Descripción: ';
-    const inputDescripcion = document.createElement('input');
-    inputDescripcion.type = 'text';
-    inputDescripcion.name = `partesUtilizadas[${contador}][descripcion]`;
-    inputDescripcion.required = true;
-    inputDescripcion.classList.add('input-estilo');
-    inputDescripcion.placeholder = 'Ingrese la descripción';
-    
-    const botonEliminar = document.createElement('button');
-    botonEliminar.type = 'button';
-    botonEliminar.textContent = 'Eliminar';
-    botonEliminar.onclick = function() {
-      partesUtilizadasDiv.removeChild(nuevaParte);
-    };
-    
-    nuevaParte.appendChild(labelNumero);
-    nuevaParte.appendChild(inputNumero);
-    nuevaParte.appendChild(document.createElement('br')); 
-    nuevaParte.appendChild(document.createElement('br'));
-
-    nuevaParte.appendChild(labelRepuesto);
-    nuevaParte.appendChild(inputRepuesto);
-    nuevaParte.appendChild(document.createElement('br'));
-    nuevaParte.appendChild(document.createElement('br'));
-    
-    nuevaParte.appendChild(labelDescripcion);
-    nuevaParte.appendChild(inputDescripcion);
-    nuevaParte.appendChild(botonEliminar);
-    nuevaParte.appendChild(document.createElement('br'));
-    nuevaParte.appendChild(document.createElement('br'));
-    nuevaParte.appendChild(document.createElement('br'));
-
-    partesUtilizadasDiv.appendChild(nuevaParte);
-    contador++;
-  });
-</script>
-  <script>
-    document.getElementById('valorOculto').value = document.getElementById('userTecnico').value; //para pasar valor tecnico de este doc a mi header al presionar volver a inicio
-</script>
 <style>
-  .input-estilo {
-    width: 300px;
-    height: 30px;
-    font-size: 16px;
-    padding: 10px;
-    border: 1px solid #ccc;
-    border-radius: 5px;
+  .page-title { font-size: 1.3rem; font-weight: 700; color: #1a2332; margin: 0 0 4px; }
+  .page-meta { color: #6b7280; font-size: 0.9rem; margin-bottom: 18px; }
+  .page-meta .pill {
+    display: inline-block; background: #e0f2fe; color: #0369a1;
+    padding: 3px 10px; border-radius: 20px;
+    font-weight: 600; font-size: 0.78rem;
+    margin: 2px 4px 2px 0;
+  }
+
+  .form-card {
+    background: white; border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    margin-bottom: 14px;
+  }
+  .form-card-header { border-bottom: 1px solid #f0f0f0; padding-bottom: 10px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .form-card-title { font-size: 0.95rem; font-weight: 700; color: #1a2332; margin: 0; }
+  .form-card-hint { color: #6b7280; font-size: 0.82rem; margin: 4px 0 12px; }
+
+  .form-label { font-size: 0.78rem; font-weight: 600; color: #374151; margin-bottom: 4px; }
+  .form-control, .form-select {
+    font-size: 0.95rem; padding: 11px 12px;
+    border: 1.5px solid #e5e7eb; border-radius: 8px;
+  }
+  .form-control:focus, .form-select:focus {
+    border-color: #035277; box-shadow: 0 0 0 3px rgba(3,82,119,0.1); outline: none;
+  }
+
+  /* Refacciones */
+  .refaccion-item {
+    background: #f8fafc;
+    border: 1.5px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+  .refaccion-item-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .refaccion-item-title {
+    font-weight: 600; color: #1a2332; font-size: 0.92rem;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .btn-eliminar {
+    background: #fef2f2; color: #dc2626;
+    border: 1.5px solid #fecaca; border-radius: 6px;
+    padding: 5px 10px; font-size: 0.78rem; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .btn-eliminar:hover { background: #fee2e2; }
+
+  .btn-add {
+    background: #f0fdf4; color: #15803d;
+    border: 1.5px dashed #86efac; border-radius: 8px;
+    padding: 11px 16px; font-size: 0.9rem; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    width: 100%; justify-content: center;
+  }
+  .btn-add:hover { background: #dcfce7; border-color: #4ade80; }
+
+  /* Files */
+  .file-actions {
+    display: flex; gap: 8px; flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .btn-file {
+    background: #035277; color: white; border: none;
+    padding: 11px 14px; border-radius: 8px;
+    font-size: 0.88rem; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    flex: 1; justify-content: center;
+  }
+  .btn-file:hover { background: #024060; }
+  .btn-file.success { background: #15803d; }
+  .btn-file.success:hover { background: #166534; }
+  .file-counter {
+    background: #e0f2fe; color: #0369a1;
+    padding: 6px 12px; border-radius: 20px;
+    font-size: 0.78rem; font-weight: 600;
+    align-self: center;
+  }
+  #previsualizacionArchivos .preview-card {
+    border: 1.5px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 8px;
+    background: white;
+    position: relative;
+    overflow: hidden;
+  }
+  #previsualizacionArchivos .preview-card img,
+  #previsualizacionArchivos .preview-card video {
+    width: 100%; height: 110px;
+    object-fit: cover; border-radius: 6px;
+  }
+  #previsualizacionArchivos .preview-name {
+    font-size: 0.72rem; color: #6b7280;
+    margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #previsualizacionArchivos .preview-remove {
+    position: absolute; top: 6px; right: 6px;
+    width: 28px; height: 28px;
+    background: #dc2626; color: white;
+    border: none; border-radius: 50%;
+    cursor: pointer; font-size: 0.9rem;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 5;
+  }
+  #previsualizacionArchivos .preview-warn {
+    background: #fef3c7; color: #92400e;
+    padding: 3px 8px; border-radius: 6px;
+    font-size: 0.7rem; margin-top: 4px;
+  }
+
+  /* Estado radio */
+  .estado-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .estado-option {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px;
+    background: #f8fafc; border: 1.5px solid #e5e7eb;
+    border-radius: 10px; cursor: pointer;
+  }
+  .estado-option input[type="radio"] { margin: 0; }
+  .estado-option:has(input:checked) {
+    background: #f0f9ff; border-color: #035277;
+  }
+  .estado-option .estado-text {
+    font-weight: 600; color: #1a2332; font-size: 0.9rem;
+  }
+  .estado-option:has(input:checked) .estado-text { color: #035277; }
+  .estado-option.danger:has(input:checked) {
+    background: #fef2f2; border-color: #dc2626;
+  }
+  .estado-option.danger:has(input:checked) .estado-text { color: #991b1b; }
+
+  /* Aviso del cliente */
+  .aviso-cliente {
+    background: #fffbeb;
+    border: 1.5px solid #fde68a;
+    border-left: 4px solid #d97706;
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+  }
+  .aviso-cliente .aviso-title {
+    font-size: 0.78rem; font-weight: 700;
+    color: #78350f; margin: 0 0 6px;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .aviso-cliente .aviso-text {
+    font-size: 0.85rem; color: #451a03; margin: 0; line-height: 1.5;
+  }
+
+  /* Firmas */
+  .firmas-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  @media (min-width: 600px) { .firmas-grid { grid-template-columns: 1fr 1fr; } }
+  .firma-box { text-align: center; }
+  .firma-box .firma-canvas {
+    border: 2px dashed #cbd5e0;
+    border-radius: 10px;
+    background: #fafafa;
+    width: 100%;
+    max-width: 320px;
+    height: 150px;
+    touch-action: none;
+  }
+  .btn-borrar-firma {
+    background: white; color: #dc2626;
+    border: 1.5px solid #fecaca; border-radius: 6px;
+    padding: 6px 12px; font-size: 0.78rem; font-weight: 600;
+    cursor: pointer; margin-top: 8px;
+  }
+  .btn-borrar-firma:hover { background: #fef2f2; }
+
+  /* Botón principal */
+  .btn-enviar {
+    width: 100%;
+    background: linear-gradient(135deg, #035277 0%, #0a7ea4 100%);
+    color: white; border: none;
+    padding: 14px; border-radius: 10px;
+    font-size: 1rem; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    cursor: pointer;
+    margin-top: 8px;
+  }
+  .btn-enviar:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(3,82,119,0.3); }
+  .btn-enviar:disabled { opacity: 0.7; cursor: not-allowed; transform: none; }
+
+  .spinner-border-sm { width: 1rem; height: 1rem; }
+
+  /* === Overlay de carga (al enviar orden) === */
+  .upload-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(20, 22, 28, 0.78);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 26px;
+    z-index: 9999;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+  }
+  .upload-overlay.active {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.25s ease;
+  }
+  .upload-overlay .logo-wrap {
+    width: min(45vw, 240px);
+    aspect-ratio: 580 / 499;
+    transform-origin: 50% 90%;
+    animation: spinCycle 3.6s ease-in-out infinite;
+  }
+  .upload-overlay .logo-wrap img {
+    width: 100%; height: 100%; display: block;
+  }
+  .upload-overlay .caption {
+    text-align: center;
+    color: white;
+    max-width: 80%;
+  }
+  .upload-overlay .caption .main {
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    display: inline-block;
+  }
+  .upload-overlay .caption .main::after {
+    content: '';
+    display: inline-block;
+    width: 1.4em;
+    text-align: left;
+    animation: dots 1.5s steps(4) infinite;
+  }
+  .upload-overlay .caption .sub {
+    display: block;
+    margin-top: 10px;
+    font-size: 0.75rem;
+    letter-spacing: 0.18em;
+    opacity: 0.7;
+    text-transform: uppercase;
+  }
+
+  @keyframes spinCycle {
+    0%   { transform: rotate(0deg)    translate(0, 0); }
+    7%   { transform: rotate(-9deg)   translate(-7px, -4px); }
+    14%  { transform: rotate(5deg)    translate(4px, -6px); }
+    21%  { transform: rotate(9deg)    translate(7px, -2px); }
+    28%  { transform: rotate(-4deg)   translate(-3px, -5px); }
+    35%  { transform: rotate(-7deg)   translate(-6px, -1px); }
+    42%  { transform: rotate(6deg)    translate(5px, -3px); }
+    50%  { transform: rotate(-5deg)   translate(-4px, -1px); }
+    58%  { transform: rotate(4deg)    translate(3px, 0); }
+    66%  { transform: rotate(-3deg)   translate(-3px, 0); }
+    74%  { transform: rotate(2.5deg)  translate(2px, 0); }
+    82%  { transform: rotate(-1.5deg) translate(-1px, 0); }
+    90%  { transform: rotate(0.8deg)  translate(1px, 0); }
+    100% { transform: rotate(0deg)    translate(0, 0); }
+  }
+  @keyframes dots {
+    0%   { content: ''; }
+    25%  { content: '.'; }
+    50%  { content: '..'; }
+    75%  { content: '...'; }
+    100% { content: ''; }
   }
 </style>
 
-  <%-include('./partials/footer.ejs') %>
+<h1 class="page-title">Cierre de orden</h1>
+<p class="page-meta">
+  <span class="pill">Folio #<%= folio %></span>
+  <span class="pill"><i class="bi bi-person"></i> <%= clienteActual %></span>
+</p>
+
+<form class="needs-validation" action="enviarOrden" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="create_at" value="<%= create_at %>">
+  <input type="hidden" name="idCliente" value="<%= idCliente %>">
+  <input type="hidden" name="clienteActual" value="<%= clienteActual %>">
+  <input type="hidden" name="folio" value="<%= folio %>">
+  <% checkSelectedo.forEach(function(valor) { %>
+    <input type="hidden" name="checkSelectedo[]" value="<%= valor %>">
+  <% }); %>
+  <input type="hidden" name="tipo" value="<%= tipo %>">
+  <input type="hidden" name="marca" value="<%= marca %>">
+  <input type="hidden" name="modelo" value="<%= modelo %>">
+  <input type="hidden" name="serie" value="<%= serie %>">
+  <input type="hidden" name="voltaje" value="<%= voltaje %>">
+  <input type="hidden" name="amperaje" value="<%= amperaje %>">
+  <input type="hidden" name="watts" value="<%= watts %>">
+  <input type="hidden" name="presion" value="<%= presion %>">
+  <input type="hidden" name="encargado" id="userTecnico" value="<%= encargado %>">
+  <input type="hidden" name="fallas" value="<%= fallas %>">
+  <input type="hidden" name="descripcion" value="<%= descripcion %>">
+
+  <!-- Refacciones -->
+  <div class="form-card">
+    <div class="form-card-header">
+      <h3 class="form-card-title"><i class="bi bi-tools"></i> Refacciones usadas</h3>
+    </div>
+    <p class="form-card-hint">Registra las refacciones o piezas utilizadas en la reparación.</p>
+    <div id="partesUtilizadas"></div>
+    <button type="button" id="agregarParte" class="btn-add">
+      <i class="bi bi-plus-circle"></i> Agregar refacción
+    </button>
+  </div>
+
+  <!-- Fotos y videos -->
+  <div class="form-card">
+    <div class="form-card-header">
+      <h3 class="form-card-title">📸 Fotos y videos</h3>
+      <span class="file-counter" id="contadorArchivos">0 archivos</span>
+    </div>
+    <p class="form-card-hint">Máximo 10 archivos. Formatos: JPG, PNG, GIF, MP4, MOV, AVI, WEBM, 3GP (máx. 500MB c/u, videos máx. 90 segundos).</p>
+    <div class="file-actions">
+      <button type="button" class="btn-file" id="btnAgregarArchivos">
+        <i class="bi bi-images"></i> Agregar archivos
+      </button>
+      <button type="button" class="btn-file success" id="btnTomarFoto">
+        <i class="bi bi-camera"></i> Tomar foto
+      </button>
+    </div>
+    <input type="file" id="inputArchivos" accept="image/*,video/*" class="d-none" multiple>
+    <input type="file" id="inputCamara" accept="image/*" capture="environment" class="d-none">
+    <div id="previsualizacionArchivos" class="row g-2 mt-3"></div>
+  </div>
+
+  <!-- Comentarios -->
+  <div class="form-card">
+    <div class="form-card-header">
+      <h3 class="form-card-title">Comentarios adicionales</h3>
+    </div>
+    <input type="text" class="form-control" name="comentarios" placeholder="Notas extra para el reporte (opcional)">
+  </div>
+
+  <!-- Estado de la orden -->
+  <div class="form-card">
+    <div class="form-card-header">
+      <h3 class="form-card-title">Estado de la orden</h3>
+    </div>
+    <div class="estado-grid">
+      <label class="estado-option">
+        <input type="radio" name="estadoOrden" id="estadoCompletada" value="completada" checked>
+        <span class="estado-text"><i class="bi bi-check-circle"></i> Completada</span>
+      </label>
+      <label class="estado-option danger">
+        <input type="radio" name="estadoOrden" id="estadoSeguimiento" value="en_seguimiento">
+        <span class="estado-text"><i class="bi bi-exclamation-triangle"></i> En seguimiento</span>
+      </label>
+    </div>
+
+    <div id="camposSeguimiento" style="display: none; margin-top: 16px;">
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="form-label">Razón por la que no se completó</label>
+          <textarea class="form-control" name="razonNoCompletado" rows="3" placeholder="Explique por qué la orden queda en seguimiento"></textarea>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Piezas / repuestos en espera</label>
+          <textarea class="form-control" name="piezasEnEspera" rows="3" placeholder="Liste las piezas o repuestos que se necesitan"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Aviso del cliente -->
+  <div class="aviso-cliente">
+    <p class="aviso-title">Aviso al cliente / usuario</p>
+    <p class="aviso-text">
+      Se me indicó el problema del equipo y la reparación descrita en la orden de servicio. Se me mostraron las refacciones nuevas a utilizarse, quedando el equipo funcionando y a mi entera satisfacción.
+    </p>
+  </div>
+
+  <!-- Firmas -->
+  <div class="form-card">
+    <div class="form-card-header">
+      <h3 class="form-card-title"><i class="bi bi-pen"></i> Firmas</h3>
+    </div>
+    <div class="firmas-grid">
+      <div class="firma-box">
+        <label class="form-label">Firma del técnico</label>
+        <canvas id="signature-padTecnico" class="firma-canvas" width="300" height="150" name="canvaTecnicoFirma"></canvas>
+        <br>
+        <button type="button" id="clearTecnico" class="btn-borrar-firma">
+          <i class="bi bi-eraser"></i> Borrar
+        </button>
+      </div>
+      <div class="firma-box">
+        <label class="form-label">Firma del cliente</label>
+        <canvas id="signature-padCliente" class="firma-canvas" width="300" height="150" name="canvaClienteFirma"></canvas>
+        <br>
+        <button type="button" id="clearCliente" class="btn-borrar-firma">
+          <i class="bi bi-eraser"></i> Borrar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px;">
+    <a href="/imprimir-orden/<%= folio %>" target="_blank" class="btn-imprimir-tec">
+      <i class="bi bi-printer"></i> Imprimir
+    </a>
+    <button class="btn-enviar" type="submit" id="saveAll" style="flex: 1; margin-top: 0;">
+      <i class="bi bi-send"></i> Enviar orden
+    </button>
+  </div>
+</form>
+
+<!-- Overlay de carga: se muestra mientras se sube la orden + archivos -->
+<div class="upload-overlay" id="uploadOverlay" aria-hidden="true" aria-live="polite">
+  <div class="logo-wrap">
+    <img src="/images/logo-loading-lavadora.svg" alt="Cargando">
+  </div>
+  <div class="caption">
+    <span class="main" id="overlayMainText">Centrifugando evidencias</span>
+    <span class="sub" id="overlaySubText">No cierres la app · todavía está en enjuague</span>
+  </div>
+</div>
+
+<style>
+  .btn-imprimir-tec {
+    background: white;
+    color: #035277;
+    border: 1.5px solid #035277;
+    padding: 13px 22px;
+    border-radius: 10px;
+    font-size: 0.95rem; font-weight: 600;
+    text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    cursor: pointer;
+  }
+  .btn-imprimir-tec:hover { background: #f0f9ff; color: #035277; }
+</style>
+
+<script src="/js/signature-pad.js"></script>
+<script>
+  let contador = 0;
+  document.getElementById('agregarParte').addEventListener('click', function() {
+    const partesUtilizadasDiv = document.getElementById('partesUtilizadas');
+    const nuevaParte = document.createElement('div');
+    nuevaParte.className = 'refaccion-item';
+    nuevaParte.innerHTML = `
+      <div class="refaccion-item-head">
+        <span class="refaccion-item-title"><i class="bi bi-gear-fill"></i> Refacción #${contador + 1}</span>
+        <button type="button" class="btn-eliminar" onclick="eliminarRefaccion(this)">
+          <i class="bi bi-trash"></i> Eliminar
+        </button>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label">No. de parte</label>
+          <input type="text" class="form-control" name="partesUtilizadas[${contador}][numero]" placeholder="Ej: 12345-ABC">
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label">Cantidad</label>
+          <input type="number" class="form-control" name="partesUtilizadas[${contador}][repuesto]" min="1" value="1">
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label">Marca</label>
+          <select class="form-select marca-select" name="partesUtilizadas[${contador}][marca]" onchange="toggleOtraMarca(this, ${contador})">
+            <option value="">Seleccionar</option>
+            <option value="ADC">ADC</option>
+            <option value="DANUBE">DANUBE</option>
+            <option value="LG">LG</option>
+            <option value="MAYTAG">MAYTAG</option>
+            <option value="Otro">Otro</option>
+          </select>
+        </div>
+        <div class="col-12" id="otraMarca${contador}" style="display: none;">
+          <label class="form-label">Especifique otra marca</label>
+          <input type="text" class="form-control" name="partesUtilizadas[${contador}][otraMarca]" placeholder="Escriba el nombre de la marca">
+        </div>
+        <div class="col-12">
+          <label class="form-label">Descripción de la refacción</label>
+          <input type="text" class="form-control" name="partesUtilizadas[${contador}][descripcion]" placeholder="Ej: Motor principal, Bomba de agua, etc.">
+        </div>
+      </div>
+    `;
+    partesUtilizadasDiv.appendChild(nuevaParte);
+    contador++;
+  });
+
+  function eliminarRefaccion(btn) {
+    const card = btn.closest('.refaccion-item');
+    card.remove();
+    document.querySelectorAll('#partesUtilizadas .refaccion-item-title').forEach((title, index) => {
+      title.innerHTML = `<i class="bi bi-gear-fill"></i> Refacción #${index + 1}`;
+    });
+  }
+
+  function toggleOtraMarca(select, index) {
+    const otraMarcaDiv = document.getElementById(`otraMarca${index}`);
+    const otraMarcaInput = otraMarcaDiv.querySelector('input');
+    if (select.value === 'Otro') {
+      otraMarcaDiv.style.display = 'block';
+    } else {
+      otraMarcaDiv.style.display = 'none';
+      otraMarcaInput.value = '';
+    }
+  }
+</script>
+<script>
+  document.getElementById('valorOculto').value = document.getElementById('userTecnico').value;
+
+  // Mostrar/ocultar campos de seguimiento
+  const radioCompletada = document.getElementById('estadoCompletada');
+  const radioSeguimiento = document.getElementById('estadoSeguimiento');
+  const camposSeguimiento = document.getElementById('camposSeguimiento');
+  radioSeguimiento.addEventListener('change', function() {
+    if (this.checked) camposSeguimiento.style.display = 'block';
+  });
+  radioCompletada.addEventListener('change', function() {
+    if (this.checked) camposSeguimiento.style.display = 'none';
+  });
+
+  // ==================== MANEJO DE ARCHIVOS (FOTOS/VIDEOS) ====================
+  let archivosSeleccionados = [];
+  const MAX_ARCHIVOS = 10;
+  const MAX_SIZE = 500 * 1024 * 1024;
+  const MAX_VIDEO_DURATION = 90;
+
+  const btnAgregarArchivos = document.getElementById('btnAgregarArchivos');
+  const btnTomarFoto = document.getElementById('btnTomarFoto');
+  const inputArchivos = document.getElementById('inputArchivos');
+  const inputCamara = document.getElementById('inputCamara');
+  const previsualizacionArchivos = document.getElementById('previsualizacionArchivos');
+  const contadorArchivos = document.getElementById('contadorArchivos');
+
+  btnAgregarArchivos.addEventListener('click', () => {
+    if (archivosSeleccionados.length >= MAX_ARCHIVOS) { alert(`Máximo ${MAX_ARCHIVOS} archivos permitidos`); return; }
+    inputArchivos.click();
+  });
+  btnTomarFoto.addEventListener('click', () => {
+    if (archivosSeleccionados.length >= MAX_ARCHIVOS) { alert(`Máximo ${MAX_ARCHIVOS} archivos permitidos`); return; }
+    inputCamara.click();
+  });
+  inputArchivos.addEventListener('change', (e) => { agregarArchivos(e.target.files); inputArchivos.value = ''; });
+  inputCamara.addEventListener('change', (e) => { agregarArchivos(e.target.files); inputCamara.value = ''; });
+
+  async function agregarArchivos(files) {
+    for (let i = 0; i < files.length; i++) {
+      if (archivosSeleccionados.length >= MAX_ARCHIVOS) {
+        alert(`Solo puedes subir máximo ${MAX_ARCHIVOS} archivos`); break;
+      }
+      const file = files[i];
+      if (file.size > MAX_SIZE) { alert(`El archivo "${file.name}" es muy grande (máx. 500MB)`); continue; }
+      if (file.type.startsWith('video/')) {
+        const duracion = await obtenerDuracionVideo(file);
+        if (duracion > MAX_VIDEO_DURATION) {
+          const minutos = Math.floor(duracion / 60);
+          const segundos = Math.floor(duracion % 60);
+          alert(`El video "${file.name}" dura ${minutos}:${segundos.toString().padStart(2, '0')}.\n\nPor favor corta el video a máximo ${MAX_VIDEO_DURATION} segundos.`);
+          continue;
+        }
+      }
+      archivosSeleccionados.push(file);
+    }
+    actualizarPrevisualizacion();
+    actualizarContador();
+  }
+
+  function obtenerDuracionVideo(file) {
+    return new Promise((resolve, reject) => {
+      const video = document.createElement('video');
+      video.preload = 'metadata';
+      video.onloadedmetadata = function() { window.URL.revokeObjectURL(video.src); resolve(video.duration); };
+      video.onerror = function() { reject('Error al cargar el video'); };
+      video.src = URL.createObjectURL(file);
+    });
+  }
+
+  function eliminarArchivo(index) {
+    archivosSeleccionados.splice(index, 1);
+    actualizarPrevisualizacion();
+    actualizarContador();
+  }
+
+  function actualizarPrevisualizacion() {
+    previsualizacionArchivos.innerHTML = '';
+    archivosSeleccionados.forEach((file, index) => {
+      const col = document.createElement('div');
+      col.className = 'col-6 col-md-3';
+      const card = document.createElement('div');
+      card.className = 'preview-card';
+
+      const btnEliminar = document.createElement('button');
+      btnEliminar.type = 'button';
+      btnEliminar.className = 'preview-remove';
+      btnEliminar.innerHTML = '✕';
+      btnEliminar.onclick = () => eliminarArchivo(index);
+
+      if (file.type.startsWith('image/')) {
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(file);
+        card.appendChild(img);
+      } else if (file.type.startsWith('video/')) {
+        const video = document.createElement('video');
+        video.src = URL.createObjectURL(file);
+        card.appendChild(video);
+      }
+
+      const nombreArchivo = document.createElement('div');
+      nombreArchivo.className = 'preview-name';
+      nombreArchivo.textContent = file.name.length > 18 ? file.name.substring(0, 18) + '...' : file.name;
+      card.appendChild(nombreArchivo);
+
+      if (file.size > 50 * 1024 * 1024) {
+        const sizeMB = (file.size / (1024 * 1024)).toFixed(0);
+        const warn = document.createElement('div');
+        warn.className = 'preview-warn';
+        warn.textContent = `${sizeMB}MB · subida lenta`;
+        card.appendChild(warn);
+      }
+
+      card.appendChild(btnEliminar);
+      col.appendChild(card);
+      previsualizacionArchivos.appendChild(col);
+    });
+  }
+
+  function actualizarContador() {
+    contadorArchivos.textContent = `${archivosSeleccionados.length} archivo${archivosSeleccionados.length !== 1 ? 's' : ''}`;
+  }
+
+  // Submit handler
+  const form = document.querySelector('form[action="enviarOrden"]');
+  const btnSubmit = document.getElementById('saveAll');
+  const overlay = document.getElementById('uploadOverlay');
+  const overlayMain = document.getElementById('overlayMainText');
+  const overlaySub  = document.getElementById('overlaySubText');
+
+  function mostrarOverlay(main, sub) {
+    if (main) overlayMain.textContent = main;
+    if (sub)  overlaySub.textContent  = sub;
+    overlay.classList.add('active');
+    overlay.setAttribute('aria-hidden', 'false');
+  }
+  function ocultarOverlay() {
+    overlay.classList.remove('active');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    btnSubmit.disabled = true;
+    const textoOriginal = btnSubmit.innerHTML;
+    btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Guardando orden...';
+
+    // Mostrar overlay con la lavadora animada
+    mostrarOverlay('Guardando firmas', 'No cierres la app · estamos arrancando');
+
+    try {
+      console.log('Guardando firmas...');
+      await window.guardarFirmas();
+      console.log('Firmas guardadas exitosamente');
+
+      const formData = new FormData(form);
+      formData.delete('archivos');
+      archivosSeleccionados.forEach((file) => { formData.append('archivos', file); });
+
+      if (archivosSeleccionados.length > 0) {
+        btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Subiendo archivos...';
+        mostrarOverlay('Centrifugando evidencias',
+          `Subiendo ${archivosSeleccionados.length} archivo${archivosSeleccionados.length !== 1 ? 's' : ''} · puede tomar unos segundos`);
+      } else {
+        mostrarOverlay('Enviando orden', 'Casi terminamos');
+      }
+
+      const response = await fetch(form.action, { method: 'POST', body: formData });
+
+      if (response.ok) {
+        btnSubmit.innerHTML = '<i class="bi bi-check-circle me-2"></i>¡Orden enviada!';
+        mostrarOverlay('Listo', 'Redirigiendo');
+        setTimeout(() => { window.location.href = '/fin'; }, 500);
+      } else {
+        ocultarOverlay();
+        alert('Error al enviar la orden');
+        btnSubmit.disabled = false;
+        btnSubmit.innerHTML = textoOriginal;
+      }
+    } catch (error) {
+      ocultarOverlay();
+      console.error('Error:', error);
+      alert('Error al enviar la orden: ' + error);
+      btnSubmit.disabled = false;
+      btnSubmit.innerHTML = textoOriginal;
+    }
+  });
+</script>
+
+      </main>
+
+<%-include('./partials/footer.ejs') %>

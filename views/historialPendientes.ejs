@@ -1,106 +1,201 @@
 <%-include("./partials/header.ejs", { mostrarBoton3:true })%>
 
-<div class="container mt-4">
-    <div class="row mb-4">
-        <div class="col-md-12">
-            <h2><i class="bi bi-person-badge"></i> Técnico: <span style="color: #0a7ea4;"><%=usuario%></span></h2>
-        </div>
-    </div>
+<style>
+  .tec-greeting { font-size: 0.9rem; color: #6b7280; margin: 0 0 4px; }
+  .tec-name {
+    font-size: 1.4rem; font-weight: 700; color: #1a2332;
+    margin: 0 0 22px;
+    display: flex; align-items: center; gap: 8px;
+  }
 
-    <!-- Tabs para Abiertas/Completadas -->
-    <ul class="nav nav-tabs mb-3" id="ordenesTab" role="tablist">
-        <li class="nav-item" role="presentation">
-            <button class="nav-link active" id="abiertas-tab" data-bs-toggle="tab" data-bs-target="#abiertas" type="button">
-                <i class="bi bi-hourglass-split"></i> Órdenes Abiertas
-                <span class="badge bg-warning text-dark"><%= totalAbiertas %></span>
-            </button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link" id="completadas-tab" data-bs-toggle="tab" data-bs-target="#completadas" type="button">
-                <i class="bi bi-check-circle"></i> Órdenes Completadas
-                <span class="badge bg-success"><%= totalCompletadas %></span>
-            </button>
-        </li>
-    </ul>
+  .tabs-bar {
+    display: flex; gap: 6px;
+    background: white; padding: 6px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    margin-bottom: 18px;
+  }
+  .tab-btn {
+    flex: 1;
+    background: none; border: none;
+    padding: 10px 12px; border-radius: 8px;
+    font-size: 0.9rem; font-weight: 600;
+    color: #6b7280; cursor: pointer;
+    transition: all 0.15s;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .tab-btn.active {
+    background: #035277; color: white;
+    box-shadow: 0 2px 6px rgba(3,82,119,0.3);
+  }
+  .tab-btn .count-badge {
+    background: rgba(255,255,255,0.25);
+    padding: 1px 8px; border-radius: 12px;
+    font-size: 0.75rem;
+  }
+  .tab-btn:not(.active) .count-badge { background: #e5e7eb; color: #6b7280; }
 
-    <div class="tab-content" id="ordenesTabContent">
-        <!-- Tab Órdenes Abiertas -->
-        <div class="tab-pane fade show active" id="abiertas">
-            <% if (totalAbiertas === 0) { %>
-                <div class="alert alert-info">
-                    <i class="bi bi-info-circle"></i> No tienes órdenes abiertas asignadas.
-                </div>
-            <% } else { %>
-                <table class="table table-hover">
-                    <thead class="table-primary">
-                        <tr>
-                            <th>Fecha</th>
-                            <th>Folio</th>
-                            <th>Cliente</th>
-                            <th>Estado</th>
-                            <th>Acción</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <% historialAbiertas.forEach(orden => { %>
-                            <tr>
-                                <td><%= orden.create_at %></td>
-                                <td><strong>#<%= orden.id %></strong></td>
-                                <td><%= orden.nombre %></td>
-                                <td><span class="badge bg-warning text-dark"><%= orden.estado %></span></td>
-                                <td>
-                                    <form action="seguimiento" method="post" style="display:inline;">
-                                        <input type="hidden" name="usuario" value="<%=usuario%>">
-                                        <button name="seguimiento" value='<%= JSON.stringify(orden) %>' class="btn btn-sm btn-primary">
-                                            <i class="bi bi-play-circle"></i> Trabajar
-                                        </button>
-                                    </form>
-                                </td>
-                            </tr>
-                        <% }); %>
-                    </tbody>
-                </table>
-            <% } %>
-        </div>
+  /* Tabla con scroll horizontal cuando no cabe en celular */
+  .data-table-wrap-tec {
+    background: white;
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+    overflow-x: auto;
+  }
 
-        <!-- Tab Órdenes Completadas -->
-        <div class="tab-pane fade" id="completadas">
-            <% if (totalCompletadas === 0) { %>
-                <div class="alert alert-info">
-                    <i class="bi bi-info-circle"></i> Aún no has completado ninguna orden.
-                </div>
-            <% } else { %>
-                <table class="table table-hover">
-                    <thead class="table-success">
-                        <tr>
-                            <th>Fecha Creación</th>
-                            <th>Fecha Cierre</th>
-                            <th>Folio</th>
-                            <th>Cliente</th>
-                            <th>Estado</th>
-                            <th>Acción</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <% historialCompletadas.forEach(orden => { %>
-                            <tr>
-                                <td><%= orden.create_at %></td>
-                                <td><%= orden.fecha_servicio || 'N/A' %></td>
-                                <td><strong>#<%= orden.id %></strong></td>
-                                <td><%= orden.nombre %></td>
-                                <td><span class="badge bg-success"><%= orden.estado %></span></td>
-                                <td>
-                                    <a href="/orden/<%= orden.id %>" class="btn btn-sm btn-outline-primary">
-                                        <i class="bi bi-eye"></i> Ver
-                                    </a>
-                                </td>
-                            </tr>
-                        <% }); %>
-                    </tbody>
-                </table>
-            <% } %>
-        </div>
-    </div>
+  .empty-msg {
+    background: white; border-radius: 12px;
+    padding: 40px 24px; text-align: center;
+    color: #9ca3af;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  }
+  .empty-msg i { font-size: 2.2rem; display: block; margin-bottom: 10px; color: #cbd5e0; }
+
+  /* Action button azul (versión sólida pequeña para "Trabajar") */
+  .action-btn-trabajar {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: #035277; color: white;
+    text-decoration: none; padding: 6px 12px;
+    border-radius: 8px; font-size: 0.78rem; font-weight: 600;
+    border: none; cursor: pointer; white-space: nowrap;
+  }
+  .action-btn-trabajar:hover { background: #024060; color: white; }
+</style>
+
+<p class="tec-greeting">Bienvenido,</p>
+<h1 class="tec-name"><i class="bi bi-person-badge" style="color:#035277;"></i> <%= usuario %></h1>
+
+<div class="tabs-bar">
+  <button class="tab-btn active" data-tab="abiertas">
+    <i class="bi bi-hourglass-split"></i>
+    Abiertas
+    <span class="count-badge"><%= totalAbiertas %></span>
+  </button>
+  <button class="tab-btn" data-tab="completadas">
+    <i class="bi bi-check-circle"></i>
+    Completadas
+    <span class="count-badge"><%= totalCompletadas %></span>
+  </button>
 </div>
+
+<!-- Tab: Abiertas -->
+<div id="tab-abiertas" class="tab-panel">
+  <% if (totalAbiertas === 0) { %>
+    <div class="empty-msg">
+      <i class="bi bi-inbox"></i>
+      No tienes órdenes abiertas asignadas.
+    </div>
+  <% } else { %>
+    <div class="data-table-wrap-tec">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Folio</th>
+            <th>Cliente</th>
+            <th>Fecha</th>
+            <th>Estado</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% historialAbiertas.forEach(orden => { %>
+            <tr class="clickable" onclick="this.querySelector('form').submit()">
+              <td class="num-cell">#<%= orden.id %></td>
+              <td><%= orden.nombre %></td>
+              <td><%= orden.create_at %></td>
+              <td>
+                <% if (orden.estado === 'en_seguimiento') { %>
+                  <span class="status-badge seguimiento">Seguimiento</span>
+                <% } else { %>
+                  <span class="status-badge abierto">Abierto</span>
+                <% } %>
+              </td>
+              <td>
+                <form action="seguimiento" method="post" style="margin:0;" onclick="event.stopPropagation()">
+                  <input type="hidden" name="usuario" value="<%=usuario%>">
+                  <input type="hidden" name="seguimiento" value='<%= JSON.stringify(orden) %>'>
+                  <button type="submit" class="action-btn-trabajar">
+                    <i class="bi bi-play-circle"></i> Trabajar
+                  </button>
+                </form>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+    <% if (totalPagesAbiertas > 1) { %>
+      <div style="margin-top:18px;">
+        <%-include("./partials/pagination.ejs", {
+            currentPage: currentPageAbiertas,
+            totalPages: totalPagesAbiertas,
+            queryParams: `pageCompletadas=${currentPageCompletadas}&`,
+            pageParam: 'pageAbiertas'
+        })%>
+      </div>
+    <% } %>
+  <% } %>
+</div>
+
+<!-- Tab: Completadas -->
+<div id="tab-completadas" class="tab-panel" style="display:none;">
+  <% if (totalCompletadas === 0) { %>
+    <div class="empty-msg">
+      <i class="bi bi-check2-circle"></i>
+      Aún no has completado ninguna orden.
+    </div>
+  <% } else { %>
+    <div class="data-table-wrap-tec">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Folio</th>
+            <th>Cliente</th>
+            <th>Apertura</th>
+            <th>Cierre</th>
+            <th>Estado</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% historialCompletadas.forEach(orden => { %>
+            <tr class="clickable" onclick="window.location='/orden/<%= orden.id %>'">
+              <td class="num-cell">#<%= orden.id %></td>
+              <td><%= orden.nombre %></td>
+              <td><%= orden.create_at %></td>
+              <td><%= orden.fecha_servicio || '—' %></td>
+              <td><span class="status-badge completada">Completada</span></td>
+              <td><a class="action-btn-outline" href="/orden/<%= orden.id %>" onclick="event.stopPropagation()">Ver</a></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+    <% if (totalPagesCompletadas > 1) { %>
+      <div style="margin-top:18px;">
+        <%-include("./partials/pagination.ejs", {
+            currentPage: currentPageCompletadas,
+            totalPages: totalPagesCompletadas,
+            queryParams: `pageAbiertas=${currentPageAbiertas}&`,
+            pageParam: 'pageCompletadas'
+        })%>
+      </div>
+    <% } %>
+  <% } %>
+</div>
+
+<script>
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-abiertas').style.display    = (tab === 'abiertas')    ? 'block' : 'none';
+      document.getElementById('tab-completadas').style.display = (tab === 'completadas') ? 'block' : 'none';
+    });
+  });
+</script>
+
+      </main>
 
 <%-include("./partials/footer.ejs")%>

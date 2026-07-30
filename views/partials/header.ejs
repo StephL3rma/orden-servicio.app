@@ -6,7 +6,7 @@
     <meta name="description" content="">
     <meta name="author" content="Mark Otto, Jacob Thornton, and Bootstrap contributors">
     <meta name="generator" content="Hugo 0.84.0">
-    <title>Checkout example · Bootstrap v5.0</title>
+    <title>Grupo Estrella · Ordenes de Servicio</title>
 
     <link rel="canonical" href="https://getbootstrap.com/docs/5.0/examples/checkout/">
 
@@ -45,50 +45,338 @@
           font-size: 3.5rem;
         }
       }
-      
+
+      /* ── Layout admin con sidebar ── */
+      .admin-sidebar {
+        position: fixed;
+        top: 0; left: 0; bottom: 0;
+        width: 240px;
+        background: #1a1a1a;
+        color: rgba(255,255,255,0.85);
+        display: flex;
+        flex-direction: column;
+        z-index: 1000;
+        box-shadow: 2px 0 12px rgba(0,0,0,0.25);
+        transition: transform 0.3s ease;
+      }
+      .admin-sidebar-brand {
+        padding: 20px 16px 18px;
+        background: white;
+        text-align: center;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+      }
+      .admin-sidebar-brand img { max-width: 140px; height: auto; }
+      .admin-sidebar-nav { flex: 1; padding: 10px 0; overflow-y: auto; }
+      .admin-sidebar-item {
+        display: flex; align-items: center; gap: 12px;
+        width: 100%; padding: 10px 20px;
+        background: none; border: none;
+        color: rgba(255,255,255,0.78);
+        font-size: 0.9rem; text-align: left;
+        cursor: pointer;
+        transition: background 0.15s, color 0.15s;
+      }
+      .admin-sidebar-item:hover { background: rgba(255,255,255,0.10); color: white; }
+      .admin-sidebar-item i { font-size: 1.05rem; width: 20px; text-align: center; flex-shrink: 0; }
+      .admin-sidebar-divider {
+        font-size: 0.68rem; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.1em;
+        color: rgba(255,255,255,0.35);
+        padding: 14px 20px 4px;
+      }
+      .admin-sidebar-footer { border-top: 1px solid rgba(255,255,255,0.08); padding: 6px 0; }
+      .admin-sidebar-logout { color: rgba(255,150,150,0.9); }
+      .admin-sidebar-logout:hover { background: rgba(255,80,80,0.14); color: #ff8585; }
+
+      .admin-main {
+        margin-left: 240px;
+        min-height: 100vh;
+        background: #f4f6fa;
+        padding: 56px 32px 32px;
+        display: flex;
+        flex-direction: column;
+      }
+      .admin-content {
+        max-width: 1200px;
+        margin: 0 auto;
+        width: 100%;
+        flex: 1;
+      }
+
+      /* ── Estilos compartidos para todas las vistas admin ── */
+      .page-title { font-size: 1.4rem; font-weight: 700; color: #1a2332; margin: 0 0 4px; }
+      .page-subtitle { color: #6b7280; font-size: 0.9rem; margin-bottom: 22px; }
+      .results-meta { color: #6b7280; font-size: 0.82rem; margin-bottom: 10px; }
+
+      .search-card {
+        background: white;
+        border-radius: 12px;
+        padding: 14px 18px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .search-card .search-icon { color: #9ca3af; font-size: 1.05rem; }
+      .search-card input {
+        flex: 1; border: none; outline: none;
+        font-size: 0.95rem; padding: 8px 4px;
+        color: #1a2332; background: transparent;
+      }
+      .search-card button {
+        border: none; background: #035277; color: white;
+        font-weight: 600; font-size: 0.85rem;
+        border-radius: 8px; padding: 8px 18px; cursor: pointer;
+      }
+      .search-card button:hover { background: #024060; }
+      .search-card a.clear {
+        color: #6b7280; text-decoration: none;
+        font-size: 0.85rem; padding: 8px 4px;
+      }
+      .search-card a.clear:hover { color: #1a2332; }
+      .search-card .alert-text { color: #dc2626; font-size: 0.85rem; margin-right: 4px; }
+
+      .data-table-wrap {
+        background: white;
+        border-radius: 14px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+        overflow: hidden;
+      }
+      .data-table { width: 100%; border-collapse: collapse; }
+      .data-table thead th {
+        background: #f8fafc; color: #6b7280;
+        font-size: 0.74rem; font-weight: 600;
+        text-transform: uppercase; letter-spacing: 0.05em;
+        padding: 12px 18px; text-align: left;
+      }
+      .data-table tbody tr { transition: background 0.12s; }
+      .data-table tbody tr.clickable { cursor: pointer; }
+      .data-table tbody tr.clickable:hover { background: #f8fafc; }
+      .data-table tbody td {
+        padding: 13px 18px; font-size: 0.88rem;
+        color: #374151; border-top: 1px solid #f5f5f5;
+      }
+      .data-table .num-cell {
+        font-family: 'Consolas', monospace; font-weight: 700;
+        color: #035277;
+      }
+
+      .folio-link { font-weight: 700; color: #035277; text-decoration: none; }
+      .folio-link:hover { text-decoration: underline; }
+
+      .status-badge {
+        display: inline-block; padding: 3px 10px;
+        border-radius: 20px; font-size: 0.72rem; font-weight: 600;
+      }
+      .status-badge.abierto      { background: #fef3c7; color: #92400e; }
+      .status-badge.completada   { background: #dcfce7; color: #166534; }
+      .status-badge.seguimiento  { background: #fee2e2; color: #991b1b; }
+      .status-badge.default      { background: #e5e7eb; color: #6b7280; }
+
+      .action-btn {
+        display: inline-block; background: #035277; color: white;
+        text-decoration: none; padding: 6px 14px;
+        border-radius: 8px; font-size: 0.78rem; font-weight: 600;
+        border: none; cursor: pointer;
+      }
+      .action-btn:hover { background: #024060; color: white; }
+      .action-btn-outline {
+        display: inline-block; background: white; color: #035277;
+        border: 1.5px solid #035277; padding: 6px 14px;
+        border-radius: 8px; font-size: 0.78rem; font-weight: 600;
+        cursor: pointer; text-decoration: none;
+      }
+      .action-btn-outline:hover { background: #f0f9ff; color: #035277; }
+
+      .empty-state {
+        padding: 48px 20px; text-align: center; color: #9ca3af;
+      }
+      .empty-state i { font-size: 2rem; display: block; margin-bottom: 10px; }
+
+      /* ── Layout TÉCNICO (mobile-first, sin sidebar) ── */
+      body.tecnico-layout { background: #f4f6fa; margin: 0; }
+      .tecnico-topbar {
+        position: sticky; top: 0; z-index: 100;
+        background: white;
+        height: 58px;
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 0 14px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      }
+      .tecnico-topbar img { height: 36px; }
+      .tecnico-actions { display: flex; gap: 8px; }
+      .tecnico-btn {
+        display: inline-flex; align-items: center; gap: 6px;
+        background: white; color: #374151;
+        border: 1.5px solid #e5e7eb; border-radius: 8px;
+        padding: 8px 12px; font-size: 0.85rem; font-weight: 500;
+        cursor: pointer; transition: all 0.12s;
+        text-decoration: none;
+      }
+      .tecnico-btn:hover { background: #f0f4f8; border-color: #cbd5e0; color: #1a2332; }
+      .tecnico-btn.danger { color: #dc2626; border-color: #fecaca; }
+      .tecnico-btn.danger:hover { background: #fef2f2; border-color: #f87171; color: #991b1b; }
+      .tecnico-btn i { font-size: 1rem; }
+
+      .tecnico-main {
+        min-height: calc(100vh - 58px);
+        padding: 22px 16px 28px;
+        display: flex; flex-direction: column;
+      }
+      .tecnico-content {
+        max-width: 900px; margin: 0 auto; width: 100%;
+        flex: 1;
+      }
+
+      @media (max-width: 480px) {
+        .tecnico-btn span { display: none; }
+        .tecnico-btn { padding: 9px 10px; }
+        .tecnico-main { padding: 18px 12px 24px; }
+      }
+
+      /* Mobile topbar */
+      .admin-topbar {
+        display: none;
+        position: fixed; top: 0; left: 0; right: 0;
+        height: 54px;
+        background: white;
+        align-items: center; padding: 0 14px; gap: 12px;
+        z-index: 1001;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      }
+      .admin-topbar button { background: none; border: none; color: #1a1a1a; font-size: 1.4rem; padding: 2px 6px; cursor: pointer; line-height: 1; }
+      .admin-topbar img { height: 32px; }
+      .admin-overlay {
+        display: none;
+        position: fixed; inset: 0;
+        background: rgba(0,0,0,0.45);
+        z-index: 999;
+      }
+      .admin-overlay.open { display: block; }
+
+      @media (max-width: 767px) {
+        .admin-sidebar { transform: translateX(-100%); }
+        .admin-sidebar.open { transform: translateX(0); }
+        .admin-main { margin-left: 0; padding: 70px 16px 24px; }
+        .admin-topbar { display: flex; }
+      }
     </style>
 
-    
+
     <!-- Custom styles for this template -->
     <link href="/styles/pagina1B.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
   </head>
 
+  <% if (mostrarBoton3) { %> <!-- ── SESIÓN TÉCNICO (mobile-first, topbar) ── -->
+  <body class="tecnico-layout">
+
+    <div class="tecnico-topbar">
+      <img src="/images/distribucion.png" alt="Grupo Estrella">
+      <div class="tecnico-actions">
+        <form action="/inicioTecnico" method="post" style="margin:0;">
+          <input type="hidden" id="valorOculto" name="valorOculto">
+          <button type="submit" class="tecnico-btn">
+            <i class="bi bi-house-door"></i><span>Inicio</span>
+          </button>
+        </form>
+        <form action="/logout" method="post" style="margin:0;">
+          <button type="submit" class="tecnico-btn danger">
+            <i class="bi bi-box-arrow-right"></i><span>Salir</span>
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <div class="tecnico-main">
+      <main class="tecnico-content">
+
+  <% } else { %> <!-- ── SESIÓN ADMIN con sidebar ── -->
   <body class="bg-light">
-    <br>
-    <% if (mostrarBoton3) { %> <!-- true para sesion tecnico -->
-      <div>
-      <div class="botonTop">
-      <form action="/logout" method="post">
-    <button type="submit" class="w-100 btn btn-outline-primary btn-sm">Salir de sesion</button>
-      </form>
-      </div>
-      <div class="botonTop">
-      <form action="/inicioTecnico" method="post">
-        <input type="hidden" id="valorOculto" name="valorOculto"><!-- para obtener usuario tecnico actual en pagina2 y 3 -->
-    <button type="submit" class="w-100 btn btn-outline-primary btn-sm">Volver al inicio</button>
-      </form>
-      </div>
-     
-    </div>
-<% } else { %>
-      <div>
-      <div class="botonTop">
-      <form action="/logout" method="post">
-    <button type="submit" class="w-100 btn btn-outline-primary btn-sm">Salir de sesion</button>
-      </form>
-      </div>
-      <div class="botonTop">
-      <form action="/inicio" method="post"><!-- para sesion admin -->
-    <button type="submit" class="w-100 btn btn-outline-primary btn-sm">Volver al inicio</button>
-      </form>
-      </div>
-    </div>
-<% } %>
 
+    <!-- Topbar móvil -->
+    <div class="admin-topbar">
+      <button id="adminSidebarToggle" type="button"><i class="bi bi-list"></i></button>
+      <img src="/images/distribucion.png" alt="Grupo Estrella">
+    </div>
+    <div class="admin-overlay" id="adminOverlay"></div>
 
-    <div class="container">
-      <main>
-        <div class="py-4 text-center">
-          <img class="d-block mx-auto mb-3" src="/images/distribucion.png" alt="Grupo Estrella" style="max-width: 280px; height: auto;">
-          <h2>Formulario</h2>
+    <!-- Sidebar -->
+    <aside class="admin-sidebar" id="adminSidebar">
+      <div class="admin-sidebar-brand">
+        <img src="/images/distribucion.png" alt="Grupo Estrella">
+      </div>
+
+      <nav class="admin-sidebar-nav">
+        <form action="/menuAdmin" method="get">
+          <button type="submit" class="admin-sidebar-item">
+            <i class="bi bi-house-door"></i><span>Inicio</span>
+          </button>
+        </form>
+
+        <div class="admin-sidebar-divider">Órdenes</div>
+
+        <form action="/historial" method="post">
+          <button type="submit" class="admin-sidebar-item">
+            <i class="bi bi-clock-history"></i><span>Historial completo</span>
+          </button>
+        </form>
+        <form action="/crearHabitual" method="post">
+          <button type="submit" class="admin-sidebar-item">
+            <i class="bi bi-person-check"></i><span>Cliente Habitual</span>
+          </button>
+        </form>
+        <form action="/crear" method="post">
+          <button type="submit" class="admin-sidebar-item">
+            <i class="bi bi-person-plus"></i><span>Cliente Nuevo</span>
+          </button>
+        </form>
+
+        <div class="admin-sidebar-divider">Equipos</div>
+
+        <form action="/maquinas" method="get">
+          <button type="submit" class="admin-sidebar-item">
+            <i class="bi bi-gear-wide-connected"></i><span>Máquinas</span>
+          </button>
+        </form>
+
+        <div class="admin-sidebar-divider">Sistema</div>
+
+        <form action="/crearUsuario" method="post">
+          <button type="submit" class="admin-sidebar-item">
+            <i class="bi bi-person-gear"></i><span>Crear Usuario</span>
+          </button>
+        </form>
+      </nav>
+
+      <div class="admin-sidebar-footer">
+        <form action="/logout" method="post">
+          <button type="submit" class="admin-sidebar-item admin-sidebar-logout">
+            <i class="bi bi-box-arrow-right"></i><span>Cerrar Sesión</span>
+          </button>
+        </form>
+      </div>
+    </aside>
+
+    <script>
+      (function() {
+        var toggle  = document.getElementById('adminSidebarToggle');
+        var sidebar = document.getElementById('adminSidebar');
+        var overlay = document.getElementById('adminOverlay');
+        if (toggle && sidebar && overlay) {
+          toggle.addEventListener('click', function() {
+            sidebar.classList.toggle('open');
+            overlay.classList.toggle('open');
+          });
+          overlay.addEventListener('click', function() {
+            sidebar.classList.remove('open');
+            overlay.classList.remove('open');
+          });
+        }
+      })();
+    </script>
+
+    <div class="admin-main">
+      <main class="admin-content">
+    <% } %>

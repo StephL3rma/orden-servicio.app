@@ -5,3 +5,8 @@ Dockerfile
 *.pdf
 *.txt
 npm-debug.log
+postgres-data
+backups/*.sql
+public/uploads/ordenes
+config.env.local
+.env

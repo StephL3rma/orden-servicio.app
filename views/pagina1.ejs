@@ -1,183 +1,331 @@
 <%-include('./partials/header.ejs', { mostrarBoton3: false }) %>
 
-      <p class="lead">Orden de servicio Grupo Estrella</p>
+<style>
+  .page-title { font-size: 1.4rem; font-weight: 700; color: #1a2332; margin: 0 0 4px; }
+  .page-subtitle { color: #6b7280; font-size: 0.9rem; margin-bottom: 22px; }
+
+  .form-card {
+    background: white;
+    border-radius: 12px;
+    padding: 22px 26px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+    margin-bottom: 16px;
+  }
+  .form-card-header {
+    border-bottom: 1px solid #f0f0f0;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+  }
+  .form-card-title {
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: #1a2332;
+    margin: 0;
+  }
+  .form-card-hint {
+    color: #6b7280;
+    font-size: 0.82rem;
+    margin: 4px 0 0;
+  }
+
+  .form-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #374151;
+    margin-bottom: 4px;
+    text-transform: none;
+  }
+  .form-control, .form-select {
+    font-size: 0.92rem;
+    padding: 9px 12px;
+    border: 1.5px solid #e5e7eb;
+    border-radius: 8px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .form-control:focus, .form-select:focus {
+    border-color: #035277;
+    box-shadow: 0 0 0 3px rgba(3, 82, 119, 0.1);
+    outline: none;
+  }
+
+  .meta-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 14px;
+  }
+  .meta-item .meta-label {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #9ca3af;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 4px;
+  }
+  .meta-item .meta-value {
+    font-size: 0.95rem;
+    color: #1a2332;
+    font-weight: 600;
+  }
+
+  .tipo-servicio-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 8px;
+  }
+  .tipo-servicio-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    background: #f8fafc;
+    border: 1.5px solid #e5e7eb;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.88rem;
+    color: #374151;
+    transition: all 0.12s;
+    user-select: none;
+  }
+  .tipo-servicio-item:hover {
+    background: #f0f4f8;
+    border-color: #cbd5e0;
+  }
+  .tipo-servicio-item input[type="checkbox"] { margin: 0; cursor: pointer; }
+  .tipo-servicio-item:has(input:checked) {
+    background: #f0f9ff;
+    border-color: #035277;
+    color: #035277;
+    font-weight: 600;
+  }
+
+  .form-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .btn-primary-action {
+    flex: 1;
+    background: linear-gradient(135deg, #035277 0%, #0a7ea4 100%);
+    border: none;
+    color: white;
+    padding: 12px 28px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .btn-primary-action:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(3, 82, 119, 0.3);
+  }
+</style>
+
+<h1 class="page-title">Nueva orden — cliente nuevo</h1>
+<p class="page-subtitle">Datos del cliente, dirección de servicio y detalles de la orden.</p>
+
+<form action="guardarOrden" method="post">
+
+  <div class="form-card">
+    <div class="form-card-header">
+      <h3 class="form-card-title">Datos del cliente</h3>
     </div>
-
-    <div class="py-5"> 
-      
-      <div class="col-md-10 col-lg-12" style="margin-left: 20px" style="margin-right: 30px;">
-        <h4 class="mb-3">Direccion de servicio</h4>
-        
-        <h4 class="py-5 text-center">Crear cliente</h4>
-        <form action="guardarOrden" method="post">
-          <div class="row g-3">
-            <div class="col-12">
-              <label for="nombreCliente" class="form-label">Nombre del Cliente</label>
-              <input type="text" class="form-control" name="nombreCliente" placeholder="" value="" required> <!--oninvalid="this.setCustomValidity('Este campo es requerido')"  no permite rellenar el campo una vez el error sale-->
-            </div>
-          
-            <div class="col-12">
-              <label for="correo" class="form-label">Correo Electrónico</label>
-              <input type="email" class="form-control" name="correo" placeholder="you@example.com">
-            </div>
-          
-            <div class="col-12">
-              <label for="RFC" class="form-label">RFC</label>
-              <input type="text" maxlength="13" class="form-control" name="rfc">
-            </div>
-          
-            <div class="col-sm-6">
-              <label for="calle" class="form-label">Calle/número</label>
-              <input type="text" class="form-control" name="calle" placeholder="calle">
-            </div>
-          
-            <div class="col-sm-6">
-              <label for="numeroInterior" class="form-label">Número interior</label>
-              <input type="text" class="form-control" name="numeroInterior">
-            </div>
-          
-            <div class="col-12">
-              <label for="colonia" class="form-label">Colonia/Localidad</label>
-              <input type="text" class="form-control" name="colonia">
-            </div>
-          
-            <div class="col-md-3">
-              <label for="cPostal" class="form-label">Código Postal</label>
-              <input type="text" class="form-control" name="cPostal" >
-            </div>
-         
-            <div class="col-md-3">
-              <label for="telefono" class="form-label">Teléfono</label>
-              <input type="text" class="form-control" name="telefono" required>
-            </div>
-          
-            <div class="col-md-4">
-              <label class="form-label">Ciudad</label>
-              <select class="form-select" name="ciudad" placeholder="Choose...">
-                <option value="" style="color: #999;">Seleccione una opción</option>
-                <%-include('./partials/estados.ejs') %>
-              </select>
-            </div>
-          
-            <div class="col-12">
-              <label class="form-label">Referencia de dirección</label>
-              <input type="text" class="form-control" name="referenciaDireccion">
-            </div>
-            <div class="col-12">
-              <label class="form-label">Referencia de Servicio</label>
-              <input type="text" class="form-control" name="referenciaServicio">
-            </div>
-          </div>
-        
-          <hr class="my-4">
-        
-          <div class="row g-3">
-            <div class="col-sm-3">
-              <label class="form-label">Folio: <%= nuevoFolio %></label>
-              <input type="hidden" name="nuevoFolio" value="<%= nuevoFolio %>">
-            </div>
-            <div class="col-sm-3">
-              <label class="form-label">Fecha: <%= hoy %></label>
-              <input type="hidden" name="valorLabel" value="<%= hoy %>">
-            </div>
-            <div class="col-sm-3">
-              <label class="form-label">Estado: Abierto</label>
-              <input type="hidden" name="estado" value="Abierto">
-            </div>
-            <div class="col-sm-3">
-              <label class="form-label">Técnico Asignado</label>
-              <select class="form-select" name="tecnicoAsignado" required>
-                <option value="">Seleccionar técnico</option>
-                <% tecnicos.forEach(tecnico => { %>
-                  <option value="<%= tecnico.id %>"><%= tecnico.username %></option>
-                <% }); %>
-              </select>
-            </div>
-          </div>
-
-          <hr class="my-4">
-          <h4 class="mb-3">Información técnica (opcional)</h4>
-          <p class="text-muted">Estos campos son opcionales. El técnico podrá completarlos después.</p>
-
-          <div class="row g-3">
-            <div class="col-12">
-              <label class="form-label">Tipo de servicio</label>
-              <div class="checkbox mb-3">
-                <label>
-                  <input type="checkbox" name="checkBox[]" value="1"> Recolección<br>
-                  <input type="checkbox" name="checkBox[]" value="2"> Diagnóstico<br>
-                  <input type="checkbox" name="checkBox[]" value="3"> Mantenimiento<br>
-                  <input type="checkbox" name="checkBox[]" value="4"> Puesta en marcha<br>
-                  <input type="checkbox" name="checkBox[]" value="5"> Reparación<br>
-                  <input type="checkbox" name="checkBox[]" value="6"> Instalación<br>
-                  <input type="checkbox" name="checkBox[]" value="7"> Otro<br>
-                </label>
-              </div>
-            </div>
-
-            <div class="col-md-4">
-              <label class="form-label">Tipo de Equipo</label>
-              <select class="form-select" name="tipo">
-                <option value="">Selecciona una opción</option>
-                <option value="1">Centro de Lavado</option>
-                <option value="2">Centro de Secado</option>
-                <option value="3">Lavadora</option>
-                <option value="4">Secadora</option>
-              </select>
-            </div>
-
-            <div class="col-md-4">
-              <label class="form-label">Marca</label>
-              <select class="form-select" name="marca">
-                <option value="">Selecciona una opción</option>
-                <option value="1">ADC</option>
-                <option value="2">DANUBE</option>
-                <option value="3">LG</option>
-                <option value="4">MAYTAG</option>
-              </select>
-            </div>
-
-            <div class="col-md-3">
-              <label class="form-label">Modelo</label>
-              <input type="text" class="form-control" name="modelo">
-            </div>
-
-            <div class="col-md-3">
-              <label class="form-label">Número de serie</label>
-              <input type="text" class="form-control" name="serie">
-            </div>
-
-            <div class="col-md-3">
-              <label class="form-label">Voltaje</label>
-              <input type="number" step="any" class="form-control" name="voltaje">
-            </div>
-
-            <div class="col-md-3">
-              <label class="form-label">Amperaje</label>
-              <input type="number" step="any" class="form-control" name="amperaje">
-            </div>
-
-            <div class="col-md-3">
-              <label class="form-label">Watts</label>
-              <input type="number" step="any" class="form-control" name="watts">
-            </div>
-
-            <div class="col-md-3">
-              <label class="form-label">Presión de agua</label>
-              <input type="number" step="any" class="form-control" name="presion">
-            </div>
-
-            <div class="col-12">
-              <label class="form-label">Falla reportada</label>
-              <input type="text" class="form-control" name="fallaReportada">
-            </div>
-          </div>
-
-          <br>
-          <button class="w-100 btn btn-primary btn-lg" type="submit">Guardar</button>
-        </form>
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label">Nombre del cliente</label>
+        <input type="text" class="form-control" name="nombreCliente" required>
+      </div>
+      <div class="col-md-8">
+        <label class="form-label">Correo electrónico</label>
+        <input type="email" class="form-control" name="correo" placeholder="ejemplo@dominio.com">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">RFC</label>
+        <input type="text" maxlength="13" class="form-control" name="rfc">
       </div>
     </div>
-  </main>
+  </div>
 
-  <%-include('./partials/footer.ejs') %>
+  <div class="form-card">
+    <div class="form-card-header">
+      <h3 class="form-card-title">Dirección de servicio</h3>
+    </div>
+    <div class="row g-3">
+      <div class="col-md-8">
+        <label class="form-label">Calle / número</label>
+        <input type="text" class="form-control" name="calle">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Número interior</label>
+        <input type="text" class="form-control" name="numeroInterior">
+      </div>
+      <div class="col-md-8">
+        <label class="form-label">Colonia / localidad</label>
+        <input type="text" class="form-control" name="colonia">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Código postal</label>
+        <input type="text" class="form-control" name="cPostal">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Teléfono</label>
+        <input type="text" class="form-control" name="telefono" required>
+      </div>
+      <div class="col-md-8">
+        <label class="form-label">Ciudad / Estado</label>
+        <select class="form-select" name="ciudad">
+          <option value="">Seleccione una opción</option>
+          <%-include('./partials/estados.ejs') %>
+        </select>
+      </div>
+      <div class="col-12">
+        <label class="form-label">Referencia de dirección</label>
+        <input type="text" class="form-control" name="referenciaDireccion">
+      </div>
+    </div>
+  </div>
+
+  <div class="form-card">
+    <div class="form-card-header">
+      <h3 class="form-card-title">Datos de la orden</h3>
+    </div>
+    <div class="meta-row">
+      <div class="meta-item">
+        <span class="meta-label">Folio</span>
+        <span class="meta-value">#<%= nuevoFolio %></span>
+        <input type="hidden" name="nuevoFolio" value="<%= nuevoFolio %>">
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">Fecha</span>
+        <span class="meta-value"><%= hoy %></span>
+        <input type="hidden" name="valorLabel" value="<%= hoy %>">
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">Estado</span>
+        <span class="meta-value">Abierto</span>
+        <input type="hidden" name="estado" value="Abierto">
+      </div>
+      <div class="meta-item" style="grid-column: span 1;">
+        <label class="form-label" style="margin-bottom:4px;">Técnico asignado</label>
+        <select class="form-select" name="tecnicoAsignado" required>
+          <option value="">Seleccionar técnico</option>
+          <% tecnicos.forEach(tecnico => { %>
+            <option value="<%= tecnico.id %>"><%= tecnico.username %></option>
+          <% }); %>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="form-card">
+    <div class="form-card-header">
+      <h3 class="form-card-title">Información técnica del equipo</h3>
+      <p class="form-card-hint">Estos campos son opcionales. El técnico podrá completarlos al hacer el servicio.</p>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label" style="margin-bottom:8px;">Tipo de servicio</label>
+        <div class="tipo-servicio-grid">
+          <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="1"> Recolección</label>
+          <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="2"> Diagnóstico</label>
+          <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="3"> Mantenimiento</label>
+          <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="4"> Puesta en marcha</label>
+          <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="5"> Reparación</label>
+          <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="6"> Instalación</label>
+          <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="7"> Otro</label>
+        </div>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label">Tipo de equipo</label>
+        <select class="form-select" name="tipo">
+          <option value="">Selecciona una opción</option>
+          <option value="1">Centro de Lavado</option>
+          <option value="2">Centro de Secado</option>
+          <option value="3">Lavadora</option>
+          <option value="4">Secadora</option>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Marca</label>
+        <select class="form-select" name="marca">
+          <option value="">Selecciona una opción</option>
+          <option value="1">ADC</option>
+          <option value="2">DANUBE</option>
+          <option value="3">LG</option>
+          <option value="4">MAYTAG</option>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Modelo</label>
+        <input type="text" class="form-control" name="modelo">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Número de serie</label>
+        <input type="text" class="form-control" name="serie">
+      </div>
+      <div class="col-md-2"><label class="form-label">Voltaje</label><input type="number" step="any" class="form-control" name="voltaje"></div>
+      <div class="col-md-2"><label class="form-label">Amperaje</label><input type="number" step="any" class="form-control" name="amperaje"></div>
+      <div class="col-md-2"><label class="form-label">Watts</label><input type="number" step="any" class="form-control" name="watts"></div>
+      <div class="col-md-2"><label class="form-label">Presión de agua</label><input type="number" step="any" class="form-control" name="presion"></div>
+
+      <div class="col-12">
+        <label class="form-label">Falla reportada</label>
+        <input type="text" class="form-control" name="fallaReportada">
+      </div>
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <button class="btn-primary-action" type="submit">
+      <i class="bi bi-check-circle"></i> Guardar orden
+    </button>
+    <button type="button" class="btn-imprimir-action" onclick="imprimirOrdenActual(this.closest('form'))">
+      <i class="bi bi-printer"></i> Imprimir
+    </button>
+  </div>
+</form>
+
+<style>
+  .btn-imprimir-action {
+    background: white;
+    color: #035277;
+    border: 1.5px solid #035277;
+    padding: 12px 22px;
+    border-radius: 10px;
+    font-size: 0.92rem; font-weight: 600;
+    cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: all 0.15s;
+  }
+  .btn-imprimir-action:hover { background: #f0f9ff; }
+</style>
+
+<script>
+  // Captura el estado actual del formulario y abre la versión imprimible en una nueva pestaña
+  function imprimirOrdenActual(formOrigen) {
+    const fd = new FormData(formOrigen);
+    const printForm = document.createElement('form');
+    printForm.method = 'POST';
+    printForm.action = '/imprimir-orden';
+    printForm.target = '_blank';
+    printForm.style.display = 'none';
+    fd.forEach((value, key) => {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = key;
+      input.value = value;
+      printForm.appendChild(input);
+    });
+    document.body.appendChild(printForm);
+    printForm.submit();
+    setTimeout(() => printForm.remove(), 0);
+  }
+</script>
+
+      </main>
+
+<%-include('./partials/footer.ejs') %>

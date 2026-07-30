@@ -1,44 +1,40 @@
 version: '3.8'
 
 services:
-  # Base de datos PostgreSQL local
+  # Base de datos PostgreSQL (ya está corriendo en el VPS)
   postgres:
     image: postgres:15
-    container_name: orden-servicio-db
+    container_name: ordenservicio-postgres
     restart: always
     environment:
-      POSTGRES_USER: dev_user
-      POSTGRES_PASSWORD: dev_password_local
-      POSTGRES_DB: vega_db
+      POSTGRES_USER: orden_user
+      # La contrasena vive en el archivo .env (ignorado por git), no aqui.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en el archivo .env}
+      POSTGRES_DB: ordenservicio_db
     ports:
-      - "5432:5432"
+      - "5434:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./backups:/backups  # Para guardar backups
+      - ./postgres-data:/var/lib/postgresql/data
+      - ./backups:/backups
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dev_user -d vega_db"]
+      test: ["CMD-SHELL", "pg_isready -U orden_user -d ordenservicio_db"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # Aplicación Node.js (opcional, si quieres correr todo junto)
+  # Aplicación Node.js
   app:
     build: .
-    container_name: orden-servicio-app
+    container_name: ordenservicio-app
     restart: always
     ports:
       - "3000:3000"
     environment:
-      - NODE_ENV=development
+      - NODE_ENV=production
     env_file:
-      - ./config.env.local  # Usar config local
+      - ./config.env.production
     depends_on:
       postgres:
         condition: service_healthy
     volumes:
-      - .:/app  # Hot reload para desarrollo
-      - /app/node_modules  # Evitar sobrescribir node_modules
-
-volumes:
-  postgres_data:
-    driver: local
+      - ./public/uploads:/app/public/uploads  # Persistir archivos subidos

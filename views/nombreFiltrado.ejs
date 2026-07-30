@@ -1,43 +1,62 @@
 <%-include("./partials/header.ejs", { mostrarBoton3: false })%>
-<div>
-  <form action="buscarCliente" method="post">
-    <div class="col-sm-6" >
-    <div class="input-group">
-  <input type="text" class="form-control" name="filtro" placeholder="Inserte Nombre, Correo o RFC">
-  <span class="input-group-btn"></span>
-  <button type="submit" class="btn btn-outline-primary btn-sm" name="filtro">Filtrar</button>
-</div>
-</div>
+
+<h1 class="page-title">Resultados de búsqueda</h1>
+<p class="page-subtitle">Clientes que coinciden con la búsqueda.</p>
+
+<form action="buscarCliente" method="post" class="search-card">
+  <i class="bi bi-search search-icon"></i>
+  <input type="text" name="filtro" placeholder="Buscar por nombre, correo o RFC…">
+  <a href="/crearHabitual" class="clear">Limpiar</a>
+  <button type="submit">Buscar</button>
 </form>
 
+<div class="results-meta">
+  <%= cliente.length %> resultado<%= cliente.length === 1 ? '' : 's' %>
 </div>
-<br>
-    <table class="table">
-        <thead>
-          <tr>
-            <th scope="col">Id</th>
-            <th scope="col">Nombre</th>
-            <th scope="col">RFC</th>
-            <th scope="col">email</th>
-            <th scope="col">Seguimiento</th>
-          </tr>
-        </thead>
-        <tbody>
-            <% let a=size; %>
-    <% for(let i=0; i < a; i++) {%>
-        <form action="usarCliente" method="post">
-            <tr>
-                <!-- <th scope="row">1</th> -->
-                <td><%= cliente[i].id %></td>
-                <td><%= cliente[i].nombre %></td>
-                <td><%= cliente[i].rfc %></td>
-                <td><%= cliente[i].email %></td>
-                <td><button name="clienteSelecButton" value="<%= cliente[i].id %>" class="w-100 btn btn-outline-primary btn-sm">Usar</button></td>
-              </tr>
-            </form>
-            <%}%>
 
-</tbody>
-</table>
+<div class="data-table-wrap">
+  <% if (cliente.length === 0) { %>
+    <div class="empty-state">
+      <i class="bi bi-people"></i>
+      No se encontraron clientes.
+    </div>
+  <% } else { %>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Nombre</th>
+          <th>RFC</th>
+          <th>Email</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% for (let i = 0; i < size; i++) { %>
+          <tr class="clickable" onclick="this.querySelector('form').submit()">
+            <td class="num-cell">#<%= cliente[i].id %></td>
+            <td><%= cliente[i].nombre %></td>
+            <td><%= cliente[i].rfc || '—' %></td>
+            <td><%= cliente[i].email || '—' %></td>
+            <td>
+              <form action="usarCliente" method="post" style="margin:0;" onclick="event.stopPropagation()">
+                <input type="hidden" name="clienteSelecButton" value="<%= cliente[i].id %>">
+                <button type="submit" class="action-btn-outline">Usar</button>
+              </form>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</div>
+
+<% if (totalPages > 1) { %>
+  <div style="margin-top:18px;">
+    <%-include("./partials/pagination.ejs", { currentPage, totalPages, queryParams })%>
+  </div>
+<% } %>
+
+      </main>
 
 <%-include("./partials/footer.ejs")%>

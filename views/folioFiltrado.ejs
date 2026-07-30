@@ -1,53 +1,67 @@
 <%-include("./partials/header.ejs", { mostrarBoton3: false })%>
-<h3>Historial de Ordenes</h3>
-<br>
-<div>
-  <form action="filtrado" method="post">
-    <%if (locals.notFound){%>
-      <span style="color: red;">  Folio no encontrado, Busque de nuevo </span>
-      <%}%>
-    <div class="col-sm-3" >
-    <div class="input-group">
-  <input class="form-control" name="filtro" placeholder="Inserte Folio o Nombre">
-  <span class="input-group-btn"></span>
-  <button type="submit" class="btn btn-outline-primary btn-sm">Filtrar</button>
-</div>
-</div>
+
+<h1 class="page-title">Resultados de búsqueda</h1>
+<p class="page-subtitle">Órdenes que coinciden con «<%= filtro %>».</p>
+
+<form action="filtrado" method="post" class="search-card">
+  <i class="bi bi-search search-icon"></i>
+  <input type="text" name="filtro" placeholder="Buscar por folio o nombre de cliente…" value="<%= filtro %>">
+  <a href="/historial" class="clear">Limpiar</a>
+  <button type="submit">Buscar</button>
 </form>
 
+<div class="results-meta">
+  <%= historial.length %> resultado<%= historial.length === 1 ? '' : 's' %>
 </div>
-<br>
-   <table class="table table-hover">
-    <thead class="table-dark">
-      <tr>
-        <th scope="col">Fecha Día-Mes-Año</th>
-        <th scope="col">Folio</th>
-        <th scope="col">Cliente</th>
-        <th scope="col">Estado</th>
-        <th scope="col">Acciones</th>
-      </tr>
-    </thead>
-    <tbody>
-        <% let i= historial.length;%>
-        <% for(let a=0; a < i; a++){%>
-            <tr>
-                <td><%= historial[a].create_at %></td>
-                <td><%= historial[a].id %></td>
-                <td><%= historial[a].nombre%></td>
-                <td>
-                    <span class="badge <%= historial[a].estado === 'completada' ? 'bg-success' : 'bg-warning' %>">
-                        <%= historial[a].estado%>
-                    </span>
-                </td>
-                <td>
-                    <a href="/orden/<%= historial[a].id %>" class="btn btn-sm btn-outline-primary">
-                        <i class="bi bi-eye"></i> Ver Detalle
-                    </a>
-                </td>
-            </tr>
-        <% } %>
 
-    </tbody>
-  </table>
+<div class="data-table-wrap">
+  <% if (historial.length === 0) { %>
+    <div class="empty-state">
+      <i class="bi bi-inbox"></i>
+      No se encontraron resultados para «<%= filtro %>».
+    </div>
+  <% } else { %>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Folio</th>
+          <th>Cliente</th>
+          <th>Fecha</th>
+          <th>Estado</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% historial.forEach(o => { %>
+          <tr class="clickable" onclick="window.location='/orden/<%= o.id %>'">
+            <td><a class="folio-link" href="/orden/<%= o.id %>">#<%= o.id %></a></td>
+            <td><%= o.nombre %></td>
+            <td><%= o.create_at %></td>
+            <td>
+              <% if (o.estado === 'completada') { %>
+                <span class="status-badge completada">Completada</span>
+              <% } else if (o.estado === 'en_seguimiento') { %>
+                <span class="status-badge seguimiento">Seguimiento</span>
+              <% } else if (o.estado === 'Abierto') { %>
+                <span class="status-badge abierto">Abierto</span>
+              <% } else { %>
+                <span class="status-badge default"><%= o.estado %></span>
+              <% } %>
+            </td>
+            <td><a class="action-btn-outline" href="/orden/<%= o.id %>" onclick="event.stopPropagation();">Ver</a></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  <% } %>
+</div>
+
+<% if (totalPages > 1) { %>
+  <div style="margin-top:18px;">
+    <%-include("./partials/pagination.ejs", { currentPage, totalPages, queryParams })%>
+  </div>
+<% } %>
+
+      </main>
 
 <%-include("./partials/footer.ejs")%>

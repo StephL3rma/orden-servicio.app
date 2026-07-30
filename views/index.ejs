@@ -29,7 +29,7 @@
 
     <style>
       body {
-        background: linear-gradient(135deg, #035277 0%, #0a7ea4 100%);
+        background: linear-gradient(135deg, #3e4652 0%, #5a6673 50%, #6d7a88 100%);
         background-size: 100% 100%;
         background-attachment: fixed;
         min-height: 100vh;
@@ -42,12 +42,13 @@
       .form-signin {
         background: white;
         border-radius: 20px;
-        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        box-shadow: 0 20px 60px rgba(0,0,0,0.2), 0 0 40px rgba(255, 107, 53, 0.15);
         padding: 30px 20px;
         animation: slideUp 0.5s ease;
         width: 100%;
         max-width: 400px;
         margin: 0 auto;
+        border-top: 4px solid #ff8c42;
       }
 
       @keyframes slideUp {
@@ -71,7 +72,7 @@
         left: 15px;
         top: 50%;
         transform: translateY(-50%);
-        color: #035277;
+        color: #ff8c42;
         z-index: 10;
         pointer-events: none;
         font-size: 1.1rem;
@@ -89,12 +90,12 @@
       }
 
       .form-control:focus {
-        border-color: #035277;
-        box-shadow: 0 0 0 0.2rem rgba(3, 82, 119, 0.25);
+        border-color: #ff8c42;
+        box-shadow: 0 0 0 0.2rem rgba(255, 140, 66, 0.25);
       }
 
       .btn-primary {
-        background: linear-gradient(135deg, #035277 0%, #0a7ea4 100%);
+        background: linear-gradient(135deg, #ff8c42 0%, #ff6b35 100%);
         border: none;
         padding: 15px;
         font-weight: 600;
@@ -103,8 +104,8 @@
 
       .btn-primary:hover {
         transform: translateY(-2px);
-        box-shadow: 0 10px 20px rgba(3, 82, 119, 0.4);
-        background: linear-gradient(135deg, #024060 0%, #087690 100%);
+        box-shadow: 0 10px 20px rgba(255, 107, 53, 0.5);
+        background: linear-gradient(135deg, #ff6b35 0%, #ff5722 100%);
       }
 
       .logo-container {
@@ -152,12 +153,12 @@
     <div class="logo-container">
       <img class="mb-3" src="/images/distribucion.png" alt="Grupo Estrella">
     </div>
-    <h1 class="h3 mb-4 fw-bold" style="color: #035277;">Iniciar sesión</h1>
+    <h1 class="h3 mb-4 fw-bold" style="color: #ff6b35;">Iniciar sesión</h1>
 
     <div class="form-floating">
       <i class="bi bi-person-circle input-icon"></i>
-      <input type="user" class="form-control" id="floatingInput" placeholder="numero de empleado" name="usuarioId">
-      <label for="floatingInput">Usuario</label>
+      <input type="text" class="form-control" id="floatingInput" placeholder="usuario o correo" name="usuarioId" autocomplete="username">
+      <label for="floatingInput">Usuario o correo</label>
     </div>
     <div class="form-floating">
       <i class="bi bi-shield-lock input-icon"></i>

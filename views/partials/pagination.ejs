@@ -1,0 +1,47 @@
+<% if (totalPages > 1) { %>
+<% const pageParam = locals.pageParam || 'page'; %>
+<nav aria-label="Paginación">
+    <ul class="pagination justify-content-center">
+        <!-- Botón Anterior -->
+        <li class="page-item <%= currentPage === 1 ? 'disabled' : '' %>">
+            <a class="page-link" href="?<%= queryParams %><%= pageParam %>=<%= currentPage - 1 %>">
+                <i class="bi bi-chevron-left"></i> Anterior
+            </a>
+        </li>
+
+        <!-- Primera página -->
+        <% if (currentPage > 3) { %>
+            <li class="page-item">
+                <a class="page-link" href="?<%= queryParams %><%= pageParam %>=1">1</a>
+            </li>
+            <% if (currentPage > 4) { %>
+                <li class="page-item disabled"><span class="page-link">...</span></li>
+            <% } %>
+        <% } %>
+
+        <!-- Páginas cercanas -->
+        <% for (let i = Math.max(1, currentPage - 2); i <= Math.min(totalPages, currentPage + 2); i++) { %>
+            <li class="page-item <%= i === currentPage ? 'active' : '' %>">
+                <a class="page-link" href="?<%= queryParams %><%= pageParam %>=<%= i %>"><%= i %></a>
+            </li>
+        <% } %>
+
+        <!-- Última página -->
+        <% if (currentPage < totalPages - 2) { %>
+            <% if (currentPage < totalPages - 3) { %>
+                <li class="page-item disabled"><span class="page-link">...</span></li>
+            <% } %>
+            <li class="page-item">
+                <a class="page-link" href="?<%= queryParams %><%= pageParam %>=<%= totalPages %>"><%= totalPages %></a>
+            </li>
+        <% } %>
+
+        <!-- Botón Siguiente -->
+        <li class="page-item <%= currentPage === totalPages ? 'disabled' : '' %>">
+            <a class="page-link" href="?<%= queryParams %><%= pageParam %>=<%= currentPage + 1 %>">
+                Siguiente <i class="bi bi-chevron-right"></i>
+            </a>
+        </li>
+    </ul>
+</nav>
+<% } %>

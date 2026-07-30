@@ -9,6 +9,8 @@ yarn-error.log*
 # Archivos de configuración sensible
 config.env
 config.env.local
+config.env.production
+.env
 
 # Archivos de sistema (macOS, Windows)
 .DS_Store
@@ -28,6 +30,12 @@ firmaCliente.png
 backups/
 *.sql
 *.dump
+
+# Archivos subidos en desarrollo
+public/uploads/ordenes/
+
+# Datos de PostgreSQL
+postgres-data/
 
 # Claude Code configuration
 .claude/

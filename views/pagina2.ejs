@@ -1,119 +1,178 @@
 <%-include('./partials/header.ejs', { mostrarBoton3: true }); %>
 
-      <p class="lead">Seguimiento</p>
+<style>
+  .page-title { font-size: 1.3rem; font-weight: 700; color: #1a2332; margin: 0 0 4px; }
+  .page-meta { color: #6b7280; font-size: 0.9rem; margin-bottom: 18px; }
+  .page-meta .pill {
+    display: inline-block; background: #e0f2fe; color: #0369a1;
+    padding: 3px 10px; border-radius: 20px;
+    font-weight: 600; font-size: 0.78rem;
+    margin: 2px 4px 2px 0;
+  }
+
+  .form-card {
+    background: white;
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    margin-bottom: 14px;
+  }
+  .form-card-header { border-bottom: 1px solid #f0f0f0; padding-bottom: 10px; margin-bottom: 14px; }
+  .form-card-title { font-size: 0.95rem; font-weight: 700; color: #1a2332; margin: 0; }
+
+  .form-label { font-size: 0.78rem; font-weight: 600; color: #374151; margin-bottom: 4px; }
+  .form-control, .form-select {
+    font-size: 0.95rem; padding: 11px 12px;
+    border: 1.5px solid #e5e7eb; border-radius: 8px;
+  }
+  .form-control:focus, .form-select:focus {
+    border-color: #035277; box-shadow: 0 0 0 3px rgba(3,82,119,0.1); outline: none;
+  }
+
+  .tipo-servicio-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+    gap: 8px;
+  }
+  .tipo-servicio-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 11px 12px;
+    background: #f8fafc; border: 1.5px solid #e5e7eb;
+    border-radius: 8px; cursor: pointer;
+    font-size: 0.9rem; color: #374151;
+    user-select: none;
+  }
+  .tipo-servicio-item input[type="checkbox"] { margin: 0; }
+  .tipo-servicio-item:has(input:checked) {
+    background: #f0f9ff; border-color: #035277; color: #035277; font-weight: 600;
+  }
+
+  .btn-continuar {
+    width: 100%;
+    background: linear-gradient(135deg, #035277 0%, #0a7ea4 100%);
+    color: white; border: none;
+    padding: 14px; border-radius: 10px;
+    font-size: 1rem; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    cursor: pointer;
+    margin-top: 8px;
+  }
+  .btn-continuar:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(3,82,119,0.3); }
+</style>
+
+<h1 class="page-title">Seguimiento</h1>
+<p class="page-meta">
+  <span class="pill">Folio #<%= folio %></span>
+  <span class="pill"><i class="bi bi-person"></i> <%= clienteActual %></span>
+</p>
+
+<form class="needs-validation" action="pagina3" method="post">
+  <input type="hidden" name="folio" value="<%= folio %>">
+  <input type="hidden" name="clienteActual" value="<%= clienteActual %>">
+  <input type="hidden" name="idCliente" value="<%= idCliente %>">
+  <input type="hidden" name="create_at" value="<%= create_at %>">
+
+  <div class="form-card">
+    <div class="form-card-header">
+      <h3 class="form-card-title">Tipo de servicio</h3>
     </div>
+    <div class="tipo-servicio-grid">
+      <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="1" <%= tiposSeleccionados.map(String).includes('1') ? 'checked' : '' %>> Recolección</label>
+      <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="2" <%= tiposSeleccionados.map(String).includes('2') ? 'checked' : '' %>> Diagnóstico</label>
+      <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="3" <%= tiposSeleccionados.map(String).includes('3') ? 'checked' : '' %>> Mantenimiento</label>
+      <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="4" <%= tiposSeleccionados.map(String).includes('4') ? 'checked' : '' %>> Puesta en marcha</label>
+      <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="5" <%= tiposSeleccionados.map(String).includes('5') ? 'checked' : '' %>> Reparación</label>
+      <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="6" <%= tiposSeleccionados.map(String).includes('6') ? 'checked' : '' %>> Instalación</label>
+      <label class="tipo-servicio-item"><input type="checkbox" name="checkBox[]" value="7" <%= tiposSeleccionados.map(String).includes('7') ? 'checked' : '' %>> Otro</label>
+    </div>
+  </div>
 
-    <div class="py-5"> 
-      
-      <div class="col-md-10 col-lg-12" style="margin-left: 20px" style="margin-right: 30px;">
-          <h3  style="color: #1b8dd0;"> Cliente: <%=clienteActual%></h3>
-            <h4 style="color: #1b8dd0;" name="folio" value="<%=folio%>"> Folio de orden: <%=folio%></h4>
-        <br>
-        <h4 class="mb-3">Tipo de servicio</h4>
-        <form class="needs-validation" action="pagina3" method="post">
-          <div class="row g-3">
-          <!-- Cola de pagina1.ejs valores seleccionados -->
-          <input type="hidden" class="form-control" name="folio" value="<%= folio%>">
-          <!-- fin cola de pagina1.ejs valores seleccionados -->
-           <!-- Cola de historialPendientes.ejs valores seleccionados -->
-           <input type="hidden" class="form-control" name="clienteActual" value="<%= clienteActual%>">
-          <input type="hidden" class="form-control" name="idCliente" value="<%= idCliente%>"> 
-          <input type="hidden" class="form-control" name="create_at" value="<%= create_at%>"> 
-          <!-- fin cola de historialPendientes.ejs valores seleccionados -->
-            <div class="checkbox mb-3">
-             <label>
-               <input type="checkbox" name="checkBox[]" value="1" <%= tiposSeleccionados.map(String).includes('1') ? 'checked' : '' %>> Recolección <br>
-               <input type="checkbox" name="checkBox[]" value="2" <%= tiposSeleccionados.map(String).includes('2') ? 'checked' : '' %>> Diagnóstico <br>
-               <input type="checkbox" name="checkBox[]" value="3" <%= tiposSeleccionados.map(String).includes('3') ? 'checked' : '' %>> Mantenimiento <br>
-               <input type="checkbox" name="checkBox[]" value="4" <%= tiposSeleccionados.map(String).includes('4') ? 'checked' : '' %>> Puesta en marcha <br>
-               <input type="checkbox" name="checkBox[]" value="5" <%= tiposSeleccionados.map(String).includes('5') ? 'checked' : '' %>> Reparación <br>
-               <input type="checkbox" name="checkBox[]" value="6" <%= tiposSeleccionados.map(String).includes('6') ? 'checked' : '' %>> Instalación <br>
-               <input type="checkbox" name="checkBox[]" value="7" <%= tiposSeleccionados.map(String).includes('7') ? 'checked' : '' %>> Otro <br>
-             </label>
-            </div>
-            
-            <h4 class="mb-3">Especificaciones técnicas del equipo</h4>
+  <div class="form-card">
+    <div class="form-card-header">
+      <h3 class="form-card-title">Especificaciones del equipo</h3>
+    </div>
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label">Tipo de equipo</label>
+        <select class="form-select" name="tipo">
+          <option value="" <%= !orden.id_tipo_equipo ? 'selected' : '' %>>Selecciona una opción</option>
+          <option value="1" <%= orden.id_tipo_equipo == 1 ? 'selected' : '' %>>Centro de Lavado</option>
+          <option value="2" <%= orden.id_tipo_equipo == 2 ? 'selected' : '' %>>Centro de Secado</option>
+          <option value="3" <%= orden.id_tipo_equipo == 3 ? 'selected' : '' %>>Lavadora</option>
+          <option value="4" <%= orden.id_tipo_equipo == 4 ? 'selected' : '' %>>Secadora</option>
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Marca</label>
+        <select class="form-select" name="marca">
+          <option value="" <%= !orden.id_marca ? 'selected' : '' %>>Selecciona una opción</option>
+          <option value="1" <%= orden.id_marca == 1 ? 'selected' : '' %>>ADC</option>
+          <option value="2" <%= orden.id_marca == 2 ? 'selected' : '' %>>DANUBE</option>
+          <option value="3" <%= orden.id_marca == 3 ? 'selected' : '' %>>LG</option>
+          <option value="4" <%= orden.id_marca == 4 ? 'selected' : '' %>>MAYTAG</option>
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Modelo</label>
+        <input type="text" class="form-control" name="modelo" value="<%= orden.modelo || '' %>">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Número de serie</label>
+        <input type="text" class="form-control" name="serie" value="<%= orden.serie || '' %>">
+      </div>
+      <div class="col-6 col-md-3"><label class="form-label">Voltaje</label><input type="number" step="any" inputmode="decimal" class="form-control" name="voltaje" value="<%= orden.volts || '' %>"></div>
+      <div class="col-6 col-md-3"><label class="form-label">Amperaje</label><input type="number" step="any" inputmode="decimal" class="form-control" name="amperaje" value="<%= orden.amperes || '' %>"></div>
+      <div class="col-6 col-md-3"><label class="form-label">Watts</label><input type="number" step="any" inputmode="decimal" class="form-control" name="watts" value="<%= orden.watts || '' %>"></div>
+      <div class="col-6 col-md-3"><label class="form-label">Presión de agua</label><input type="number" step="any" inputmode="decimal" class="form-control" name="presion" value="<%= orden.presion_agua || '' %>"></div>
+    </div>
+  </div>
 
-            <div class="col-md-4">
-              <label for="state" class="form-label">Tipo de Equipo</label>
-              <select class="form-select" id="Tipo" name="tipo">
-                <option value="" <%= !orden.id_tipo_equipo ? 'selected' : '' %>>Selecciona una opción</option>
-                <option value="1" <%= orden.id_tipo_equipo == 1 ? 'selected' : '' %>>Centro de Lavado</option>
-                <option value="2" <%= orden.id_tipo_equipo == 2 ? 'selected' : '' %>>Centro de Secado</option>
-                <option value="3" <%= orden.id_tipo_equipo == 3 ? 'selected' : '' %>>Lavadora</option>
-                <option value="4" <%= orden.id_tipo_equipo == 4 ? 'selected' : '' %>>Secadora</option>
-              </select>
-            </div>
-
-            <div class="col-md-4">
-              <label for="state" class="form-label">Marca</label>
-              <select class="form-select" id="Marca" name="marca">
-                <option value="" <%= !orden.id_marca ? 'selected' : '' %>>Selecciona una opción</option>
-                <option value="1" <%= orden.id_marca == 1 ? 'selected' : '' %>>ADC</option>
-                <option value="2" <%= orden.id_marca == 2 ? 'selected' : '' %>>DANUBE</option>
-                <option value="3" <%= orden.id_marca == 3 ? 'selected' : '' %>>LG</option>
-                <option value="4" <%= orden.id_marca == 4 ? 'selected' : '' %>>MAYTAG</option>
-              </select>
-            </div>
-
-            <div class="col-md-3">
-              <label for="Modelo" class="form-label">Modelo</label>
-              <input type="text" class="form-control" name="modelo" value="<%= orden.modelo || '' %>">
-            </div>
-
-            <div class="col-md-3">
-              <label for="" class="form-label">Número de serie</label>
-              <input type="text" class="form-control" id="serie" name="serie" value="<%= orden.serie || '' %>">
-            </div>
-
-            <div class="col-md-3">
-              <label for="" class="form-label">Voltaje</label>
-              <input type="number" step="any" inputmode="decimal" pattern="[0-9]*" class="form-control" id="voltaje" name="voltaje" value="<%= orden.volts || '' %>">
-            </div>
-
-            <div class="col-md-3">
-              <label for="" class="form-label">Amperaje</label>
-              <input type="number" step="any" inputmode="decimal" pattern="[0-9]*" class="form-control" name="amperaje" value="<%= orden.amperes || '' %>">
-            </div>
-
-            <div class="col-md-3">
-              <label for="" class="form-label">Watts</label>
-              <input type="number" step="any" inputmode="decimal" pattern="[0-9]*" class="form-control" name="watts" value="<%= orden.watts || '' %>">
-            </div>
-
-            <div class="col-md-3">
-              <label for="" class="form-label">Presion de agua</label>
-              <input type="number" step="any" inputmode="decimal" pattern="[0-9]*"  class="form-control" name="presion" value="<%= orden.presion_agua || '' %>">
-            </div>
-
-            <h4 class="mb-3">Detalles de la orden de servicio</h4>
-
-            <div class="col-md-4">
-              <input type="hidden" class="form-control" name="encargado" id="userTecnico" placeholder="<%=usuario%>" value="<%=usuario%>">
-              <h5 style="color: #1b8dd0;" >Tecnico encargado: <%=usuario%></h5>
-            </div>
-
-
-            <div class="col-12">
-              <label for="" class="form-label">Falla reportada</label>
-              <input type="text" class="form-control" name="fallas" value="<%= orden.descripcion_falla || '' %>">
-            </div>
-
-            <div class="col-12">
-              <label for="" class="form-label">Trabajo realizado y descripción del mismo</label>
-              <input type="" class="form-control" name="descripcion">
-            </div>
-
-          </div>
-
-          <hr class="my-4">
-
-          <button class="w-100 btn btn-primary btn-lg" type="submit">Continuar</button>
-        </form>
+  <div class="form-card">
+    <div class="form-card-header">
+      <h3 class="form-card-title">Detalles del servicio</h3>
+    </div>
+    <input type="hidden" name="encargado" id="userTecnico" value="<%= usuario %>">
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label">Falla reportada</label>
+        <input type="text" class="form-control" name="fallas" value="<%= orden.descripcion_falla || '' %>">
+      </div>
+      <div class="col-12">
+        <label class="form-label">Trabajo realizado y descripción</label>
+        <input type="text" class="form-control" name="descripcion">
       </div>
     </div>
-     <script>
-    document.getElementById('valorOculto').value = document.getElementById('userTecnico').value; //para pasar valor tecnico de este doc a mi header al presionar volver a inicio
+  </div>
+
+  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+    <a href="/imprimir-orden/<%= folio %>" target="_blank" class="btn-imprimir-tec">
+      <i class="bi bi-printer"></i> Imprimir
+    </a>
+    <button type="submit" class="btn-continuar" style="flex: 1;">
+      Continuar <i class="bi bi-arrow-right"></i>
+    </button>
+  </div>
+</form>
+
+<style>
+  .btn-imprimir-tec {
+    background: white;
+    color: #035277;
+    border: 1.5px solid #035277;
+    padding: 13px 22px;
+    border-radius: 10px;
+    font-size: 0.95rem; font-weight: 600;
+    text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    cursor: pointer;
+  }
+  .btn-imprimir-tec:hover { background: #f0f9ff; color: #035277; }
+</style>
+
+<script>
+  document.getElementById('valorOculto').value = document.getElementById('userTecnico').value;
 </script>
-  </main>
-  <%-include('./partials/footer.ejs') %>    
+
+      </main>
+
+<%-include('./partials/footer.ejs') %>

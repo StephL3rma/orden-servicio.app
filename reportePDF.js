@@ -1,205 +1,577 @@
 import PDFDocument from 'pdfkit';
 import fs from 'fs';
 import path from 'path';
-// Función para crear el PDF
-function createPDF(create_at, fecha,folio, cliente, telefono,correo, tipoServicio, tipoEquipo, marca, modelo, tecnico, falla, trabajo, partesUtilizadas, repuestoParteUsada, descripParteUsada, modified_at = null, firmaTecnicoPath = null, firmaClientePath = null) {
-    const doc = new PDFDocument({ size: 'letter' });
-    let eleccionTipoServicio;
-  switch (tipoServicio){
-   case "1":
-   eleccionTipoServicio="Recolección";
-   break;
-   case "2":
-   eleccionTipoServicio="Diagnóstico";
-   break;
-   case "3":
-   eleccionTipoServicio="Mantenimiento";
-   break;
-   case "4":
-   eleccionTipoServicio="Puesta en marcha";
-   break;
-   case "5":
-   eleccionTipoServicio="Reparación";
-   break;
-   case "6":
-   eleccionTipoServicio="Instalación";
-   break;
-   case "Otro":
-   eleccionTipoServicio="Otro";
-   break;
-    
-  }
-  console.log(eleccionTipoServicio);
 
-      let eleccionTipoEquipo;
-  switch (tipoEquipo){
-   case "1":
-   eleccionTipoEquipo="Centro de lavado";
-   break;
-   case "2":
-   eleccionTipoEquipo="Centro de secado";
-   break;
-   case "3":
-   eleccionTipoEquipo="Sencillo";
-   break;
-   }
-  console.log(eleccionTipoEquipo);
+// ==================== CONSTANTES Y HELPERS ====================
 
-  console.log("en pdf array es: ",tipoServicio);
-  console.log(tipoServicio[0]);
-  if(tipoServicio[0]=="2"){
-    console.log("es correctamente");
-  }
-  let espacio=114;
-  let sizeTipoServicio= tipoServicio.length;
-for(let i=0; i < sizeTipoServicio; i++){ 
-      espacio=espacio+53;
-    if(tipoServicio[i]=="1"){
-      doc.fontSize(9)
-      .text("Recolección", espacio, 262);
-    } else if(tipoServicio[i]=="2"){
-      doc.fontSize(9)
-      .text("Diagnóstico", espacio, 262);
-    }else if(tipoServicio[i]=="3"){
-      doc.fontSize(9)
-      .text("Mantenimiento", espacio-3, 262);
-    }else if(tipoServicio[i]=="4"){
-      doc.fontSize(9)
-      .text("Puesta en marcha", espacio+5, 262);
-    }else if(tipoServicio[i]=="5"){
-      doc.fontSize(9)
-      .text("Reparación", espacio+27, 262);
-    }else if(tipoServicio[i]=="6"){
-      doc.fontSize(9)
-      .text("Instalación", espacio+22, 262);
-    }else if(tipoServicio[i]=="7"){
-      doc.fontSize(9)
-      .text("Otro", espacio+15, 262);
-    }    
-  }
+const COLORS = {
+    primary: '#0a7ea4',
+    danger: '#DC3545',
+    success: '#28A745',
+    warning: '#FFC107',
+    text: '#333333',
+    lightGray: '#F8F9FA',
+    border: '#DDDDDD'
+};
 
+const MARGINS = {
+    top: 50,
+    bottom: 50,
+    left: 50,
+    right: 50
+};
 
-let eleccionMarca;
-  switch (marca){
-   case "1":
-   eleccionMarca="ADC";
-   break;
-   case "2":
-   eleccionMarca="DANUBE";
-   break;
-   case "3":
-   eleccionMarca="LG";
-   break;
-   case "3":
-   eleccionMarca="MYTAG";
-   break;
-   }
+// Función para formatear fechas de manera consistente
+function formatDate(dateInput) {
+    if (!dateInput) return 'N/A';
 
-    // Agrega texto
-    doc.image('public//images/distribucion.png', 430, 10, {fit: [160, 120]})
+    let date;
+    if (typeof dateInput === 'string') {
+        // Formato "DD-MM-YYYY" (PostgreSQL TO_CHAR)
+        if (dateInput.match(/^\d{2}-\d{2}-\d{4}$/)) {
+            const [day, month, year] = dateInput.split('-');
+            date = new Date(year, month - 1, day);
+        }
+        // Formato "YYYY-MM-DD" (ISO)
+        else if (dateInput.match(/^\d{4}-\d{2}-\d{2}$/)) {
+            const [year, month, day] = dateInput.split('-');
+            date = new Date(year, month - 1, day);
+        }
+        // Formato "DD/MM/YYYY" (toLocaleDateString)
+        else if (dateInput.match(/^\d{1,2}\/\d{1,2}\/\d{4}$/)) {
+            const [day, month, year] = dateInput.split('/');
+            date = new Date(year, month - 1, day);
+        }
+        // Cualquier otro formato, intentar parsear
+        else {
+            date = new Date(dateInput);
+        }
+    } else {
+        date = new Date(dateInput);
+    }
 
-    doc.fontSize(12)
-       .text('FECHA DE EMISION', 50, 120)
-       .fontSize(10)
-       .text(create_at, 50, 140);
-  
-    doc.fontSize(12)
-       .text('FECHA DE CIERRE', 270, 120)
-       .fontSize(10)
-       .text(fecha, 270, 140);
-    
-       doc.fontSize(12)
-       .text('FOLIO', 480, 120)
-       .fontSize(10)
-       .text(folio, 480, 140);
+    if (isNaN(date.getTime())) return 'N/A';
 
-       doc.fontSize(12)
-       .text('CLIENTE:', 50, 200)
-       .fontSize(10)
-       .text(cliente, 110, 202);
+    // Formato de salida consistente: DD/MM/YYYY
+    const day = String(date.getDate()).padStart(2, '0');
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const year = date.getFullYear();
 
-       doc.fontSize(12)
-       .text('TELEFONO:', 50, 230)
-       .fontSize(10)
-       .text(telefono, 125, 232);
+    return `${day}/${month}/${year}`;
+}
 
-       doc.fontSize(12)
-       .text('CORREO:', 320, 230)
-       .fontSize(10)
-       .text(correo, 380, 232);
+// Mapeo de catálogos (deben coincidir exactamente con la base de datos)
+const CATALOGOS = {
+    tiposServicio: {
+        '1': 'Recolección',
+        '2': 'Diagnóstico',
+        '3': 'Mantenimiento',
+        '4': 'Puesta en marcha',
+        '5': 'Reparación',
+        '6': 'Instalación',
+        '7': 'Otro'
+    },
+    tiposEquipo: {
+        '1': 'CENTRO LAVADO',
+        '2': 'CENTRO SECADO',
+        '3': 'LAVADORA',
+        '4': 'SECADORA'
+    },
+    marcas: {
+        '1': 'ADC',
+        '2': 'DANUBE',
+        '3': 'LG',
+        '4': 'MAYTAG'
+    }
+};
 
-        doc.fontSize(12)
-       .text('TIPO DE SERVICIO:', 50, 260)
+function getNombreTipoServicio(ids) {
+    if (!Array.isArray(ids) || ids.length === 0) return 'N/A';
+    return ids.map(id => CATALOGOS.tiposServicio[String(id)] || 'Otro').join(', ');
+}
 
-        doc.fontSize(12)
-       .text('TIPO DE EQUIPO:', 320, 290)
-       .fontSize(10)
-       .text(eleccionTipoEquipo, 430, 292);
+function getNombreTipoEquipo(id) {
+    return CATALOGOS.tiposEquipo[String(id)] || 'N/A';
+}
 
-       doc.fontSize(12)
-       .text('MARCA:', 50, 290)
-       .fontSize(10)
-       .text(eleccionMarca, 110, 292);
+function getNombreMarca(id) {
+    return CATALOGOS.marcas[String(id)] || 'N/A';
+}
 
-       doc.fontSize(12)
-       .text('MODELO:', 320, 320)
-       .fontSize(10)
-       .text(modelo, 380, 322);
+// ==================== FUNCIÓN PRINCIPAL ====================
 
-       doc.fontSize(12)
-       .text('TECNICO ENCARGADO:', 50, 320)
-       .fontSize(10)
-       .text(tecnico, 190, 322);
+function createPDF(
+    create_at,
+    fecha,
+    folio,
+    cliente,
+    telefono,
+    correo,
+    tipoServicio,
+    tipoEquipo,
+    marca,
+    modelo,
+    tecnico,
+    falla,
+    trabajo,
+    piezas,
+    modified_at = null,
+    firmaTecnicoPath = null,
+    firmaClientePath = null,
+    estado = 'completada',
+    razon_no_completado = null,
+    piezas_en_espera = null
+) {
+    const doc = new PDFDocument({
+        size: 'letter',
+        margins: MARGINS
+    });
 
-       doc.fontSize(12)
-       .text('FALLA REPORTADA:', 50, 350)
-       .fontSize(10)
-       .text(falla, 170, 352);
-
-       doc.fontSize(12)
-       .text('TRABAJO REALIZADO:', 50, 400)
-       .fontSize(10)
-       .text(trabajo, 190, 402);
-
-       doc.fontSize(12)
-       .text('PARTE UTILIZADA:', 50, 450)
-       .fontSize(10)
-       .text(partesUtilizadas, 160, 452);
-
-           doc.fontSize(12)
-       .text('REPUESTO:', 320, 450)
-       .fontSize(10)
-       .text(repuestoParteUsada, 395, 452);
-
-         doc.fontSize(12)
-       .text('DESCRIPCIÓN:', 50, 470)
-       .fontSize(10)
-       .text(descripParteUsada, 140, 472);
-
-       doc.fontSize(10)
-       .text('SE ME INDICÓ EL PROBLEMA DEL EQUIPO Y LA REPARACIÓN DESCRITA EN LA ORDEN DE SERVICIO. SE ME MOSTRARON LAS REFACCIONES NUEVAS A UTILIZARSE QUEDANDO EL EQUIPO FUNCIONANDO Y A MI ENTERA SATISFACCIÓN.:', 100, 520)
-      
-       doc.fontSize(12)
-       .text('FIRMAS', 280, 570);
-
-       // Firma del técnico
-      if (firmaTecnicoPath && fs.existsSync(firmaTecnicoPath)) {
-        doc.image(firmaTecnicoPath, 155, 620, {fit: [100, 100]});
-      }
-      doc.text('Firma del Técnico', 155, 705);
-
-      // Firma del cliente
-      if (firmaClientePath && fs.existsSync(firmaClientePath)) {
-        doc.image(firmaClientePath, 365, 620, {fit: [100, 100]});
-      }
-      doc.text('Firma del Cliente', 365, 705);
-
-    // Guarda el PDF en un archivo
     const writeStream = fs.createWriteStream('REPORTE.pdf');
     doc.pipe(writeStream);
+
+    let yPosition = MARGINS.top;
+
+    // ==================== ENCABEZADO ====================
+
+    // Logo
+    try {
+        if (fs.existsSync('public/images/distribucion.png')) {
+            doc.image('public/images/distribucion.png', 420, 30, {
+                fit: [130, 80],
+                align: 'right'
+            });
+        }
+    } catch (err) {
+        console.log('Logo no encontrado:', err.message);
+    }
+
+    // Título
+    doc.fontSize(20)
+       .fillColor(COLORS.primary)
+       .font('Helvetica-Bold')
+       .text('ORDEN DE SERVICIO', MARGINS.left, yPosition, { align: 'left' });
+
+    yPosition += 40;
+
+    // ==================== INFORMACIÓN PRINCIPAL ====================
+
+    // Box con info principal
+    doc.rect(MARGINS.left, yPosition, 510, 80)
+       .lineWidth(1)
+       .strokeColor(COLORS.border)
+       .stroke();
+
+    const infoStartY = yPosition + 15;
+
+    // Columna 1
+    doc.fontSize(9)
+       .fillColor(COLORS.text)
+       .font('Helvetica-Bold')
+       .text('FECHA EMISIÓN:', MARGINS.left + 15, infoStartY);
+    doc.font('Helvetica')
+       .text(formatDate(create_at), MARGINS.left + 15, infoStartY + 12);
+
+    doc.font('Helvetica-Bold')
+       .text('FECHA CIERRE:', MARGINS.left + 15, infoStartY + 35);
+    doc.font('Helvetica')
+       .text(formatDate(fecha), MARGINS.left + 15, infoStartY + 47);
+
+    // Columna 2
+    doc.font('Helvetica-Bold')
+       .text('FOLIO:', 240, infoStartY);
+    doc.font('Helvetica')
+       .fontSize(16)
+       .fillColor(COLORS.primary)
+       .text(`#${folio}`, 240, infoStartY + 12);
+
+    // Estado
+    const estadoTexto = estado === 'en_seguimiento' ? 'SEGUIMIENTO' :
+                       estado === 'completada' ? 'COMPLETADA' : 'ABIERTO';
+    const estadoColor = estado === 'en_seguimiento' ? COLORS.danger :
+                       estado === 'completada' ? COLORS.success : COLORS.warning;
+
+    doc.fontSize(9)
+       .fillColor(COLORS.text)
+       .font('Helvetica-Bold')
+       .text('ESTADO:', 240, infoStartY + 35);
+
+    doc.fontSize(11)
+       .fillColor(estadoColor)
+       .font('Helvetica-Bold')
+       .text(estadoTexto, 240, infoStartY + 47);
+
+    // Columna 3 (Técnico)
+    doc.fontSize(9)
+       .fillColor(COLORS.text)
+       .font('Helvetica-Bold')
+       .text('TÉCNICO:', 400, infoStartY);
+    doc.font('Helvetica')
+       .fontSize(8)
+       .text(tecnico || 'N/A', 400, infoStartY + 12, { width: 145, ellipsis: true });
+
+    yPosition += 100;
+
+    // ==================== DATOS DEL CLIENTE ====================
+
+    doc.fontSize(12)
+       .fillColor(COLORS.primary)
+       .font('Helvetica-Bold')
+       .text('DATOS DEL CLIENTE', MARGINS.left, yPosition);
+
+    yPosition += 20;
+
+    doc.rect(MARGINS.left, yPosition, 510, 65)
+       .fillAndStroke(COLORS.lightGray, COLORS.border);
+
+    const clienteY = yPosition + 12;
+
+    doc.fontSize(9)
+       .fillColor(COLORS.text)
+       .font('Helvetica-Bold')
+       .text('Cliente:', MARGINS.left + 15, clienteY);
+    doc.font('Helvetica')
+       .text(cliente || 'N/A', MARGINS.left + 70, clienteY, { width: 200 });
+
+    doc.font('Helvetica-Bold')
+       .text('Teléfono:', MARGINS.left + 15, clienteY + 20);
+    doc.font('Helvetica')
+       .text(telefono || 'N/A', MARGINS.left + 70, clienteY + 20);
+
+    doc.font('Helvetica-Bold')
+       .text('Correo:', MARGINS.left + 15, clienteY + 40);
+    doc.font('Helvetica')
+       .fontSize(8)
+       .text(correo || 'N/A', MARGINS.left + 70, clienteY + 40, { width: 450 });
+
+    yPosition += 80;
+
+    // ==================== INFORMACIÓN DEL EQUIPO ====================
+
+    doc.fontSize(12)
+       .fillColor(COLORS.primary)
+       .font('Helvetica-Bold')
+       .text('INFORMACIÓN DEL EQUIPO', MARGINS.left, yPosition);
+
+    yPosition += 20;
+
+    doc.rect(MARGINS.left, yPosition, 510, 85)
+       .fillAndStroke(COLORS.lightGray, COLORS.border);
+
+    const equipoY = yPosition + 12;
+
+    doc.fontSize(9)
+       .fillColor(COLORS.text)
+       .font('Helvetica-Bold')
+       .text('Tipo de Servicio:', MARGINS.left + 15, equipoY);
+    doc.font('Helvetica')
+       .fontSize(8)
+       .text(getNombreTipoServicio(tipoServicio), MARGINS.left + 105, equipoY, { width: 430 });
+
+    doc.fontSize(9)
+       .font('Helvetica-Bold')
+       .text('Tipo de Equipo:', MARGINS.left + 15, equipoY + 20);
+    doc.font('Helvetica')
+       .text(getNombreTipoEquipo(tipoEquipo), MARGINS.left + 105, equipoY + 20);
+
+    doc.font('Helvetica-Bold')
+       .text('Marca:', MARGINS.left + 15, equipoY + 40);
+    doc.font('Helvetica')
+       .text(getNombreMarca(marca), MARGINS.left + 105, equipoY + 40);
+
+    doc.font('Helvetica-Bold')
+       .text('Modelo:', MARGINS.left + 15, equipoY + 60);
+    doc.font('Helvetica')
+       .text(modelo || 'N/A', MARGINS.left + 105, equipoY + 60);
+
+    yPosition += 100;
+
+    // ==================== TRABAJO REALIZADO ====================
+
+    doc.fontSize(12)
+       .fillColor(COLORS.primary)
+       .font('Helvetica-Bold')
+       .text('DESCRIPCIÓN DEL SERVICIO', MARGINS.left, yPosition);
+
+    yPosition += 20;
+
+    // Falla reportada
+    doc.fontSize(9)
+       .fillColor(COLORS.text)
+       .font('Helvetica-Bold')
+       .text('Falla Reportada:', MARGINS.left, yPosition);
+
+    yPosition += 15;
+
+    const fallaTexto = falla || 'No especificada';
+    const fallaHeight = doc.heightOfString(fallaTexto, { width: 510 });
+
+    doc.rect(MARGINS.left, yPosition, 510, Math.max(fallaHeight + 20, 40))
+       .fillAndStroke(COLORS.lightGray, COLORS.border);
+
+    doc.fillColor(COLORS.text)
+       .font('Helvetica')
+       .fontSize(9)
+       .text(fallaTexto, MARGINS.left + 10, yPosition + 10, { width: 490 });
+
+    yPosition += Math.max(fallaHeight + 25, 45);
+
+    // Trabajo realizado
+    doc.fontSize(9)
+       .fillColor(COLORS.text)
+       .font('Helvetica-Bold')
+       .text('Trabajo Realizado:', MARGINS.left, yPosition);
+
+    yPosition += 15;
+
+    const trabajoTexto = trabajo || 'No especificado';
+    const trabajoHeight = doc.heightOfString(trabajoTexto, { width: 510 });
+
+    doc.rect(MARGINS.left, yPosition, 510, Math.max(trabajoHeight + 20, 40))
+       .fillAndStroke(COLORS.lightGray, COLORS.border);
+
+    doc.fillColor(COLORS.text)
+       .font('Helvetica')
+       .fontSize(9)
+       .text(trabajoTexto, MARGINS.left + 10, yPosition + 10, { width: 490 });
+
+    yPosition += Math.max(trabajoHeight + 25, 45);
+
+    // ==================== SEGUIMIENTO (SI APLICA) ====================
+
+    if (estado === 'en_seguimiento') {
+        // Verificar si necesitamos nueva página
+        if (yPosition > 600) {
+            doc.addPage();
+            yPosition = MARGINS.top;
+        }
+
+        doc.fontSize(12)
+           .fillColor(COLORS.danger)
+           .font('Helvetica-Bold')
+           .text('INFORMACIÓN DE SEGUIMIENTO', MARGINS.left, yPosition);
+
+        yPosition += 20;
+
+        // Razón
+        doc.fontSize(9)
+           .fillColor(COLORS.text)
+           .font('Helvetica-Bold')
+           .text('Razón por la que no se completó:', MARGINS.left, yPosition);
+
+        yPosition += 15;
+
+        const razonTexto = razon_no_completado || 'No especificada';
+        const razonHeight = doc.heightOfString(razonTexto, { width: 510 });
+
+        doc.rect(MARGINS.left, yPosition, 510, Math.max(razonHeight + 20, 40))
+           .lineWidth(2)
+           .strokeColor(COLORS.danger)
+           .fillAndStroke('#FFE5E5', COLORS.danger);
+
+        doc.fillColor(COLORS.text)
+           .font('Helvetica')
+           .fontSize(9)
+           .text(razonTexto, MARGINS.left + 10, yPosition + 10, { width: 490 });
+
+        yPosition += Math.max(razonHeight + 25, 45);
+
+        // Piezas en espera
+        doc.fontSize(9)
+           .fillColor(COLORS.text)
+           .font('Helvetica-Bold')
+           .text('Piezas/Repuestos en espera:', MARGINS.left, yPosition);
+
+        yPosition += 15;
+
+        const piezasTexto = piezas_en_espera || 'No especificadas';
+        const piezasHeight = doc.heightOfString(piezasTexto, { width: 510 });
+
+        doc.rect(MARGINS.left, yPosition, 510, Math.max(piezasHeight + 20, 40))
+           .lineWidth(2)
+           .strokeColor(COLORS.danger)
+           .fillAndStroke('#FFE5E5', COLORS.danger);
+
+        doc.fillColor(COLORS.text)
+           .font('Helvetica')
+           .fontSize(9)
+           .text(piezasTexto, MARGINS.left + 10, yPosition + 10, { width: 490 });
+
+        yPosition += Math.max(piezasHeight + 25, 45);
+    }
+
+    // ==================== PARTES UTILIZADAS ====================
+
+    // Verificar si necesitamos nueva página
+    if (yPosition > 600) {
+        doc.addPage();
+        yPosition = MARGINS.top;
+    }
+
+    doc.fontSize(12)
+       .fillColor(COLORS.primary)
+       .font('Helvetica-Bold')
+       .text('REFACCIONES UTILIZADAS', MARGINS.left, yPosition);
+
+    yPosition += 20;
+
+    if (!piezas || piezas.length === 0) {
+        doc.fontSize(9)
+           .fillColor(COLORS.text)
+           .font('Helvetica')
+           .text('No se utilizaron refacciones', MARGINS.left, yPosition);
+        yPosition += 30;
+    } else {
+        // Encabezado de la tabla
+        const tableTop = yPosition;
+        const colWidths = { noParte: 110, marca: 90, cantidad: 60, descripcion: 240 };
+        let xPos = MARGINS.left;
+
+        doc.rect(MARGINS.left, tableTop, 510, 25)
+           .fillAndStroke(COLORS.primary, COLORS.border);
+
+        doc.fontSize(9)
+           .fillColor('#FFFFFF')
+           .font('Helvetica-Bold');
+
+        doc.text('No. de Parte', xPos + 5, tableTop + 8, { width: colWidths.noParte });
+        xPos += colWidths.noParte;
+        doc.text('Marca', xPos + 5, tableTop + 8, { width: colWidths.marca });
+        xPos += colWidths.marca;
+        doc.text('Cant.', xPos + 5, tableTop + 8, { width: colWidths.cantidad });
+        xPos += colWidths.cantidad;
+        doc.text('Descripción', xPos + 5, tableTop + 8, { width: colWidths.descripcion });
+
+        yPosition += 25;
+
+        // Filas de datos
+        piezas.forEach((pieza, index) => {
+            xPos = MARGINS.left;
+            const rowColor = index % 2 === 0 ? COLORS.lightGray : '#FFFFFF';
+
+            doc.rect(MARGINS.left, yPosition, 510, 30)
+               .fillAndStroke(rowColor, COLORS.border);
+
+            doc.fontSize(8)
+               .fillColor(COLORS.text)
+               .font('Helvetica');
+
+            doc.text(pieza.no_parte || 'N/A', xPos + 5, yPosition + 10, { width: colWidths.noParte - 10 });
+            xPos += colWidths.noParte;
+            doc.text(pieza.marca || 'N/A', xPos + 5, yPosition + 10, { width: colWidths.marca - 10 });
+            xPos += colWidths.marca;
+            doc.text(String(pieza.cantidad || 0), xPos + 5, yPosition + 10, { width: colWidths.cantidad - 10 });
+            xPos += colWidths.cantidad;
+            doc.text(pieza.descripcion || 'N/A', xPos + 5, yPosition + 10, { width: colWidths.descripcion - 10 });
+
+            yPosition += 30;
+        });
+
+        yPosition += 10;
+    }
+
+    // ==================== FIRMAS (Nueva página solo si es necesario) ====================
+
+    // Verificar si hay espacio suficiente para las firmas (~250px necesarios)
+    if (yPosition > 480) {
+        doc.addPage();
+        yPosition = MARGINS.top;
+    } else {
+        yPosition += 20; // Espacio adicional si no es nueva página
+    }
+
+    // Declaración del cliente
+    doc.fontSize(10)
+       .fillColor(COLORS.text)
+       .font('Helvetica')
+       .text(
+           'SE ME INDICÓ EL PROBLEMA DEL EQUIPO Y LA REPARACIÓN DESCRITA EN LA ORDEN DE SERVICIO. SE ME MOSTRARON LAS REFACCIONES NUEVAS A UTILIZARSE QUEDANDO EL EQUIPO FUNCIONANDO Y A MI ENTERA SATISFACCIÓN.',
+           MARGINS.left + 30,
+           yPosition,
+           { width: 450, align: 'center' }
+       );
+
+    yPosition += 70;
+
+    // ==================== FIRMAS ====================
+
+    doc.fontSize(14)
+       .fillColor(COLORS.primary)
+       .font('Helvetica-Bold')
+       .text('FIRMAS', MARGINS.left, yPosition, { width: 510, align: 'center' });
+
+    yPosition += 30;
+
+    const firmaWidth = 200;
+    const firmaHeight = 100;
+    const espacioEntreColumnas = 70;
+    const xFirmaTecnico = MARGINS.left + 30;
+    const xFirmaCliente = xFirmaTecnico + firmaWidth + espacioEntreColumnas;
+
+    // Recuadro firma técnico
+    doc.rect(xFirmaTecnico, yPosition, firmaWidth, firmaHeight)
+       .lineWidth(1)
+       .strokeColor(COLORS.border)
+       .stroke();
+
+    // Imagen firma técnico
+    if (firmaTecnicoPath && fs.existsSync(firmaTecnicoPath)) {
+        try {
+            doc.image(firmaTecnicoPath, xFirmaTecnico + 50, yPosition + 10, {
+                fit: [100, 80],
+                align: 'center'
+            });
+        } catch (err) {
+            console.log('Error cargando firma técnico:', err.message);
+        }
+    }
+
+    // Recuadro firma cliente
+    doc.rect(xFirmaCliente, yPosition, firmaWidth, firmaHeight)
+       .lineWidth(1)
+       .strokeColor(COLORS.border)
+       .stroke();
+
+    // Imagen firma cliente
+    if (firmaClientePath && fs.existsSync(firmaClientePath)) {
+        try {
+            doc.image(firmaClientePath, xFirmaCliente + 50, yPosition + 10, {
+                fit: [100, 80],
+                align: 'center'
+            });
+        } catch (err) {
+            console.log('Error cargando firma cliente:', err.message);
+        }
+    }
+
+    yPosition += firmaHeight + 15;
+
+    // Etiquetas de firmas
+    doc.fontSize(10)
+       .fillColor(COLORS.text)
+       .font('Helvetica-Bold')
+       .text('Firma del Técnico', xFirmaTecnico, yPosition, { width: firmaWidth, align: 'center' });
+
+    doc.text('Firma del Cliente', xFirmaCliente, yPosition, { width: firmaWidth, align: 'center' });
+
+    // ==================== PIE DE PÁGINA ====================
+
+    const footerY = 720;
+
+    doc.fontSize(8)
+       .fillColor('#999999')
+       .font('Helvetica')
+       .text(
+           `Generado el ${new Date().toLocaleString('es-MX')} | Orden #${folio}`,
+           MARGINS.left,
+           footerY,
+           { width: 510, align: 'center' }
+       );
+
+    // Finalizar documento
     doc.end();
 
     console.log('PDF creado correctamente.');
-  }
+}
 
-  export{createPDF};
+export { createPDF };

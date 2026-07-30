@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Orden de servicio — Imprimir</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <style>
+    * { box-sizing: border-box; }
+    @page { size: letter; margin: 1cm; }
+
+    body {
+      margin: 0;
+      padding: 18px 24px;
+      font-family: 'Helvetica Neue', Arial, sans-serif;
+      color: #111;
+      background: #f4f6fa;
+      font-size: 11pt;
+      line-height: 1.35;
+    }
+    .sheet {
+      background: white;
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 28px 30px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    }
+
+    /* Toolbar (no se imprime) */
+    .toolbar {
+      max-width: 820px;
+      margin: 0 auto 14px;
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+    .toolbar .btn {
+      background: #035277; color: white; border: none;
+      padding: 9px 18px; border-radius: 8px;
+      font-size: 0.9rem; font-weight: 600;
+      cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .toolbar .btn.secondary { background: white; color: #6b7280; border: 1.5px solid #e5e7eb; }
+    .toolbar .btn:hover { opacity: 0.92; }
+
+    /* Encabezado */
+    .head {
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 2px solid #035277;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+    .head img { max-height: 56px; }
+    .head .title-block { text-align: right; }
+    .head .title { font-size: 1.15rem; font-weight: 700; margin: 0 0 2px; letter-spacing: 0.04em; }
+    .head .meta { font-size: 0.78rem; color: #555; }
+    .head .meta .row-meta { display: flex; gap: 14px; justify-content: flex-end; }
+    .head .meta strong { color: #111; font-weight: 600; }
+
+    /* Secciones */
+    section.print-section {
+      margin-bottom: 14px;
+      page-break-inside: avoid;
+    }
+    .section-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #035277;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      border-bottom: 1px solid #d0d7de;
+      padding-bottom: 4px;
+      margin: 0 0 8px;
+    }
+
+    /* Filas / grids */
+    .row-fields { display: grid; gap: 8px 16px; }
+    .row-fields.cols-2 { grid-template-columns: 1fr 1fr; }
+    .row-fields.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+    .row-fields.cols-4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
+
+    .field { display: flex; flex-direction: column; gap: 2px; }
+    .field-label {
+      font-size: 0.7rem; font-weight: 600;
+      color: #6b7280;
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .field-value {
+      min-height: 22px;
+      padding: 3px 6px 3px 0;
+      border-bottom: 1px solid #555;
+      font-size: 0.95rem;
+      color: #111;
+      font-weight: 500;
+    }
+    .field-value.empty { color: transparent; }
+
+    /* Bloques largos (con varias líneas para escribir) */
+    .block-multiline {
+      border: 1px solid #d0d7de;
+      border-radius: 4px;
+      padding: 8px 10px;
+      min-height: 50px;
+      font-size: 0.95rem;
+      white-space: pre-wrap;
+      background-image: repeating-linear-gradient(
+        transparent, transparent 22px, #e5e7eb 22px, #e5e7eb 23px
+      );
+      background-position: 0 18px;
+    }
+    .block-multiline.taller { min-height: 75px; }
+
+    /* Checkboxes para tipo de servicio */
+    .checkbox-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px 12px;
+      font-size: 0.85rem;
+    }
+    .check-item {
+      display: flex; align-items: center; gap: 6px;
+    }
+    .check-box {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 1.5px solid #333;
+      border-radius: 2px;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .check-box.checked::after {
+      content: '✓';
+      position: absolute;
+      top: -3px; left: 1px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #111;
+    }
+
+    /* Tabla refacciones */
+    table.parts {
+      width: 100%; border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    table.parts th, table.parts td {
+      border: 1px solid #555;
+      padding: 7px 8px;
+      text-align: left;
+    }
+    table.parts th {
+      background: #f3f4f6;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    table.parts td.row-blank { height: 26px; }
+
+    /* Aviso del cliente */
+    .aviso {
+      background: #fafafa;
+      border: 1px solid #d0d7de;
+      border-left: 3px solid #d97706;
+      padding: 9px 12px;
+      font-size: 0.82rem;
+      margin-bottom: 14px;
+    }
+
+    /* Firmas */
+    .firmas {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 18px;
+    }
+    .firma-cell { text-align: center; }
+    .firma-line {
+      border-bottom: 1.5px solid #111;
+      height: 70px;
+      margin-bottom: 6px;
+    }
+    .firma-cell .firma-label {
+      font-size: 0.78rem; color: #555; font-weight: 600;
+    }
+
+    /* Print rules */
+    @media print {
+      body { background: white; padding: 0; font-size: 10.5pt; }
+      .sheet { box-shadow: none; padding: 0; max-width: 100%; }
+      .toolbar { display: none; }
+      .head { padding-bottom: 8px; margin-bottom: 12px; }
+      .field-value { border-bottom: 1px solid #000; }
+    }
+
+    /* Responsive: en pantalla chica, columnas reducidas para preview */
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      .sheet { padding: 16px; }
+      .row-fields.cols-3, .row-fields.cols-4 { grid-template-columns: 1fr 1fr; }
+      .checkbox-grid { grid-template-columns: 1fr 1fr; }
+      .head { flex-direction: column; align-items: flex-start; gap: 8px; }
+      .head .title-block { text-align: left; }
+      .head .meta .row-meta { justify-content: flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="toolbar">
+    <button class="btn secondary" type="button" onclick="window.close()">
+      <i class="bi bi-x-circle"></i> Cerrar
+    </button>
+    <button class="btn" type="button" onclick="window.print()">
+      <i class="bi bi-printer"></i> Imprimir
+    </button>
+  </div>
+
+  <div class="sheet">
+
+    <!-- Encabezado -->
+    <div class="head">
+      <img src="/images/distribucion.png" alt="Grupo Estrella">
+      <div class="title-block">
+        <div class="title">ORDEN DE SERVICIO</div>
+        <div class="meta">
+          <div class="row-meta">
+            <div><strong>Folio:</strong> <%= data.folio ? '#'+data.folio : '____' %></div>
+            <div><strong>Fecha:</strong> <%= data.fecha || '__________' %></div>
+          </div>
+          <div class="row-meta" style="margin-top:2px;">
+            <div><strong>Estado:</strong> <%= data.estado || 'Abierto' %></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cliente -->
+    <section class="print-section">
+      <h2 class="section-title">Cliente</h2>
+      <div class="row-fields cols-2">
+        <div class="field" style="grid-column: span 2;">
+          <span class="field-label">Nombre</span>
+          <span class="field-value <%= data.nombreCliente ? '' : 'empty' %>"><%= data.nombreCliente || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">Correo electrónico</span>
+          <span class="field-value <%= data.correo ? '' : 'empty' %>"><%= data.correo || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">RFC</span>
+          <span class="field-value <%= data.rfc ? '' : 'empty' %>"><%= data.rfc || '.' %></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Direccion -->
+    <section class="print-section">
+      <h2 class="section-title">Dirección de servicio</h2>
+      <div class="row-fields cols-3">
+        <div class="field" style="grid-column: span 2;">
+          <span class="field-label">Calle / número</span>
+          <span class="field-value <%= data.calle ? '' : 'empty' %>"><%= data.calle || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">Número interior</span>
+          <span class="field-value <%= data.numeroInterior ? '' : 'empty' %>"><%= data.numeroInterior || '.' %></span>
+        </div>
+        <div class="field" style="grid-column: span 2;">
+          <span class="field-label">Colonia / localidad</span>
+          <span class="field-value <%= data.colonia ? '' : 'empty' %>"><%= data.colonia || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">Código postal</span>
+          <span class="field-value <%= data.cPostal ? '' : 'empty' %>"><%= data.cPostal || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">Teléfono</span>
+          <span class="field-value <%= data.telefono ? '' : 'empty' %>"><%= data.telefono || '.' %></span>
+        </div>
+        <div class="field" style="grid-column: span 2;">
+          <span class="field-label">Ciudad / Estado</span>
+          <span class="field-value <%= data.ciudad ? '' : 'empty' %>"><%= data.ciudad || '.' %></span>
+        </div>
+        <div class="field" style="grid-column: span 3;">
+          <span class="field-label">Referencia de dirección</span>
+          <span class="field-value <%= data.referencia ? '' : 'empty' %>"><%= data.referencia || '.' %></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Datos de la orden -->
+    <section class="print-section">
+      <h2 class="section-title">Datos de la orden</h2>
+      <div class="row-fields cols-2">
+        <div class="field">
+          <span class="field-label">Técnico asignado</span>
+          <span class="field-value <%= data.tecnicoNombre ? '' : 'empty' %>"><%= data.tecnicoNombre || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">Estado</span>
+          <span class="field-value"><%= data.estado || 'Abierto' %></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tipo de servicio -->
+    <section class="print-section">
+      <h2 class="section-title">Tipo de servicio</h2>
+      <% const tiposServ = [
+            ['1','Recolección'],['2','Diagnóstico'],['3','Mantenimiento'],
+            ['4','Puesta en marcha'],['5','Reparación'],['6','Instalación'],['7','Otro']
+         ];
+         const sel = (data.tipoServicios || []).map(String); %>
+      <div class="checkbox-grid">
+        <% tiposServ.forEach(([val, label]) => { %>
+          <div class="check-item">
+            <span class="check-box <%= sel.includes(val) ? 'checked' : '' %>"></span>
+            <span><%= label %></span>
+          </div>
+        <% }); %>
+      </div>
+    </section>
+
+    <!-- Equipo -->
+    <section class="print-section">
+      <h2 class="section-title">Información técnica del equipo</h2>
+      <% const tipos  = {'1':'Centro de Lavado','2':'Centro de Secado','3':'Lavadora','4':'Secadora'};
+         const marcas= {'1':'ADC','2':'DANUBE','3':'LG','4':'MAYTAG'};
+         const tipoNombre  = data.tipoNombre  || tipos[data.tipo]   || '';
+         const marcaNombre = data.marcaNombre || marcas[data.marca] || ''; %>
+      <div class="row-fields cols-4">
+        <div class="field">
+          <span class="field-label">Tipo de equipo</span>
+          <span class="field-value <%= tipoNombre ? '' : 'empty' %>"><%= tipoNombre || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">Marca</span>
+          <span class="field-value <%= marcaNombre ? '' : 'empty' %>"><%= marcaNombre || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">Modelo</span>
+          <span class="field-value <%= data.modelo ? '' : 'empty' %>"><%= data.modelo || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">Núm. serie</span>
+          <span class="field-value <%= data.serie ? '' : 'empty' %>"><%= data.serie || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">Voltaje</span>
+          <span class="field-value <%= data.voltaje ? '' : 'empty' %>"><%= data.voltaje || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">Amperaje</span>
+          <span class="field-value <%= data.amperaje ? '' : 'empty' %>"><%= data.amperaje || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">Watts</span>
+          <span class="field-value <%= data.watts ? '' : 'empty' %>"><%= data.watts || '.' %></span>
+        </div>
+        <div class="field">
+          <span class="field-label">Presión de agua</span>
+          <span class="field-value <%= data.presion ? '' : 'empty' %>"><%= data.presion || '.' %></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Falla y trabajo -->
+    <section class="print-section">
+      <h2 class="section-title">Falla reportada</h2>
+      <div class="block-multiline taller"><%= data.fallaReportada || '' %></div>
+    </section>
+
+    <section class="print-section">
+      <h2 class="section-title">Trabajo realizado</h2>
+      <div class="block-multiline taller"><%= data.trabajoRealizado || '' %></div>
+    </section>
+
+    <!-- Si está en seguimiento, mostrar razón y piezas en espera -->
+    <% if (data.estado === 'en_seguimiento') { %>
+      <section class="print-section">
+        <h2 class="section-title">Información de seguimiento</h2>
+        <div style="margin-bottom: 8px;">
+          <span class="field-label" style="display:block; margin-bottom:3px;">Razón por la que no se completó</span>
+          <div class="block-multiline"><%= data.razonNoCompletado || '' %></div>
+        </div>
+        <div>
+          <span class="field-label" style="display:block; margin-bottom:3px;">Piezas en espera</span>
+          <div class="block-multiline"><%= data.piezasEnEspera || '' %></div>
+        </div>
+      </section>
+    <% } %>
+
+    <!-- Refacciones -->
+    <section class="print-section">
+      <h2 class="section-title">Refacciones usadas</h2>
+      <table class="parts">
+        <thead>
+          <tr>
+            <th style="width: 22%;">No. parte</th>
+            <th style="width: 12%;">Cantidad</th>
+            <th style="width: 46%;">Descripción</th>
+            <th style="width: 20%;">Marca</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% const refacc   = data.refacciones || [];
+             const minRows  = 4;
+             const totalRow = Math.max(minRows, refacc.length + 2); %>
+          <% for (let i = 0; i < totalRow; i++) {
+               const r = refacc[i] || {};
+               const blank = !(r.no_parte || r.descripcion); %>
+            <tr>
+              <td <%= blank ? 'class="row-blank"' : '' %>><%= r.no_parte || '' %></td>
+              <td <%= blank ? 'class="row-blank"' : '' %>><%= r.cantidad || '' %></td>
+              <td <%= blank ? 'class="row-blank"' : '' %>><%= r.descripcion || '' %></td>
+              <td <%= blank ? 'class="row-blank"' : '' %>><%= r.marca || '' %></td>
+            </tr>
+          <% } %>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Comentarios -->
+    <section class="print-section">
+      <h2 class="section-title">Comentarios</h2>
+      <div class="block-multiline taller"><%= data.comentarios || '' %></div>
+    </section>
+
+    <!-- Aviso del cliente -->
+    <div class="aviso">
+      <strong>CLIENTE / USUARIO:</strong>
+      Se me indicó el problema del equipo y la reparación descrita en la orden de servicio.
+      Se me mostraron las refacciones nuevas a utilizarse, quedando el equipo funcionando y a mi entera satisfacción.
+    </div>
+
+    <!-- Firmas -->
+    <div class="firmas">
+      <div class="firma-cell">
+        <div class="firma-line"></div>
+        <div class="firma-label">Firma del técnico</div>
+      </div>
+      <div class="firma-cell">
+        <div class="firma-line"></div>
+        <div class="firma-label">Firma del cliente</div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // Disparar el cuadro de impresión apenas cargue la página
+    window.addEventListener('load', () => {
+      setTimeout(() => window.print(), 350);
+    });
+  </script>
+</body>
+</html>

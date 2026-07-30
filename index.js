@@ -1,7 +1,6 @@
 import express from "express"; //libreria para uso de servidor
 import expressSession from "express-session"; //libreria para sesion de usuario
 import bodyparser from "body-parser" //middleware para tomar variables desde EJS en js
-import pg from "pg"; //libreria para pdAdmin postgres
 import bcrypt from "bcrypt"; //libreria para comparación de contraseñas
 import {createPDF} from './reportePDF.js'; //funcion createPDF importada de reportePDF.js
 import { transporter, mailOptions } from "./envioEmail.js";//funciones transporter y mailOptions importadas de envioEmail.js
@@ -10,13 +9,20 @@ import sharp from "sharp"; //libreria para procesamiento de imagenes de firmas
 import multer from "multer"; //middleware para manejar la subida de imagen a la base de datos
 import path from "path"; //libreria para manejar rutas de archivos
 import fs from "fs"; //libreria para sistema de archivos
+import { fileURLToPath } from 'url'; //para obtener __dirname en ES modules
+import db from "./db.js"; //pool de conexiones a base de datos PostgreSQL
+
+// Definir __dirname para ES modules
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // Cargar configuración según el entorno
-const configPath = process.env.NODE_ENV === 'production' ? './config.env' : './config.env.local';
+const configPath = process.env.NODE_ENV === 'production' ? './config.env.production' : './config.env.local';
 dotenv.config({ path: configPath }); //asignamos path para dotenv de configuraciones para emailHost y contraseñas
 
 const app= express(); //declaramos nuestro servidor como variable app
 const port=3000; //asignamos nuestro puerto para ser el 3000
+const PAGINATION_LIMIT = 20; // Registros por página
 
 app.use(expressSession({
   secret: process.env.SESSION_SECRET || 'mi-secreto-temporal-cambiar',
@@ -56,52 +62,55 @@ const storage = multer.diskStorage({
 
 const upload = multer({
     storage: storage,
-    limits: { fileSize: 50 * 1024 * 1024 }, // 50MB máximo
+    limits: { fileSize: 500 * 1024 * 1024 }, // 500MB máximo
     fileFilter: function (req, file, cb) {
-        // Aceptar solo imágenes y videos
-        const tiposPermitidos = /jpeg|jpg|png|gif|mp4|mov|avi|webm/;
-        const extname = tiposPermitidos.test(path.extname(file.originalname).toLowerCase());
-        const mimetype = tiposPermitidos.test(file.mimetype);
+        // Aceptar imágenes y videos (incluyendo formatos de celular)
+        const extensionesPermitidas = /\.(jpeg|jpg|png|gif|mp4|mov|avi|webm|3gp)$/i;
+        const esImagen = file.mimetype.startsWith('image/');
+        const esVideo = file.mimetype.startsWith('video/');
+        const extensionValida = extensionesPermitidas.test(file.originalname.toLowerCase());
 
-        if (mimetype && extname) {
+        if ((esImagen || esVideo) && extensionValida) {
             return cb(null, true);
         } else {
-            cb(new Error('Solo se permiten archivos de imagen (jpg, png, gif) o video (mp4, mov, avi, webm)'));
+            console.log(`Archivo rechazado: ${file.originalname} (${file.mimetype})`);
+            cb(new Error('Solo se permiten archivos de imagen (jpg, png, gif) o video (mp4, mov, avi, webm, 3gp)'));
         }
     }
 });
 
-var fecha= new Date(); 
+var fecha= new Date();
 fecha=fecha.toLocaleDateString("es-MX");//fecha usada para la creacion de orden y cierre de orden por técnico
 
-//variables asignadas con datos del servicio email en archivo config.env
-const dbHost = process.env.DB_Host; 
-const dbUsuario = process.env.DB_Usuario;
-const dbContraseña = process.env.DB_Password;
-const dbNombre = process.env.DB_Nombre;
-const dbPuerto= process.env.DB_Puerto;
+app.use(express.json({ limit: '500mb' }));//parseando las imagenes para usar con req.body, definiendo max peso de 500mb
+app.use(express.urlencoded({extended:true, limit: '500mb'}));//parseando el cuerpo de solicitudes HTTP extendido(true) a arrays y anidados para usar req.body
 
-//inicializo mi base de datos como db obteniendo los valores del archivo config.env
-const db= new pg.Client({ 
-    user:dbUsuario,
-    database: dbNombre,
-    password: dbContraseña,
-    host: dbHost,
-    port: dbPuerto,
-});
-
-//conectando base de datos
-db.connect((err)=>{
-    if(err){
-        console.log("no fue posible connectarse a la base de datos" + err);
-    } else{
-        console.log("conexion a base de datos exitosa");
+// Servir archivos estáticos, pero bloquear acceso directo a uploads de órdenes
+app.use(express.static('public', {
+    setHeaders: (res, filePath) => {
+        if (filePath.includes(path.join('uploads', 'ordenes'))) {
+            res.status(403);
+            res.end('Acceso no autorizado');
+        }
     }
-})
+}));
 
-app.use(express.json({ limit: '10mb' }));//parseando las imagenes para usar con req.body, definiendo max peso de 10mb
-app.use(express.urlencoded({extended:true}));//parseando el cuerpo de solicitudes HTTP extendido(true) a arrays y anidados para usar req.body
-app.use(express.static('public')); //usando express.static para nuestra carpeta public para usar sus archivos sin definir las rutas en cada http request
+// Ruta protegida para servir archivos de órdenes (solo usuarios autenticados)
+app.get('/archivos/:folio/:filename', (req, res) => {
+    if (!req.session.user) {
+        return res.status(401).send('No autorizado - Debe iniciar sesión');
+    }
+
+    const folio = req.params.folio;
+    const filename = req.params.filename;
+    const filePath = path.join(__dirname, 'public', 'uploads', 'ordenes', folio, filename);
+
+    if (!fs.existsSync(filePath)) {
+        return res.status(404).send('Archivo no encontrado');
+    }
+
+    res.sendFile(filePath);
+});
 
 // Middleware de seguridad: evita caché solo cuando NO hay sesión activa
 app.use((req, res, next) => {
@@ -114,6 +123,147 @@ app.use((req, res, next) => {
   // Si hay sesión, permitir navegación normal con "atrás"
   next();
 });
+
+// ========== FUNCIONES HELPER PARA REGISTRO DE MÁQUINAS ==========
+
+async function registrarMaquina(ordenId, numeroSerie, clienteId, tipoEquipo, marca, modelo, volts, amperes, watts, presionAgua, tiposServicio = [], descripcionFalla = null) {
+    // Solo el número de serie es obligatorio. marca y modelo se pueden llenar después.
+    if (!numeroSerie || numeroSerie.trim() === '') return;
+
+    const serieNorm  = numeroSerie.trim().toUpperCase();
+    const modeloNorm = (modelo && String(modelo).trim() !== '') ? String(modelo).trim().toUpperCase() : null;
+    const marcaFinal = (marca === '' || marca === null || marca === undefined) ? null : marca;
+    const tipoFinal  = (tipoEquipo === '' || tipoEquipo === null || tipoEquipo === undefined) ? null : tipoEquipo;
+    const cliFinal   = (clienteId === '' || clienteId === null || clienteId === undefined) ? null : clienteId;
+
+    try {
+        // 1) Match exacto (NULL = NULL via IS NOT DISTINCT FROM)
+        let existe = await db.query(
+            `SELECT id FROM maquinas
+             WHERE numero_serie = $1
+               AND id_marca IS NOT DISTINCT FROM $2
+               AND modelo   IS NOT DISTINCT FROM $3
+             LIMIT 1`,
+            [serieNorm, marcaFinal, modeloNorm]
+        );
+
+        // 2) Si no hay match exacto y la nueva data trae info, buscar un stub con misma serie
+        //    cuyos campos NULL podamos rellenar (compatibilidad con datos parciales)
+        if (existe.rows.length === 0 && (marcaFinal !== null || modeloNorm !== null)) {
+            existe = await db.query(
+                `SELECT id FROM maquinas
+                 WHERE numero_serie = $1
+                   AND (id_marca IS NULL OR id_marca = $2)
+                   AND (modelo   IS NULL OR modelo   = $3)
+                 ORDER BY (CASE WHEN id_marca IS NULL THEN 0 ELSE 1 END
+                        + CASE WHEN modelo   IS NULL THEN 0 ELSE 1 END) ASC
+                 LIMIT 1`,
+                [serieNorm, marcaFinal, modeloNorm]
+            );
+        }
+
+        let maquinaId;
+
+        if (existe.rows.length === 0) {
+            // INSERT nueva
+            const historial = (descripcionFalla && descripcionFalla.trim() !== '') ? [descripcionFalla.trim()] : [];
+            const ins = await db.query(`
+                INSERT INTO maquinas (numero_serie, id_cliente, id_tipo_equipo, id_marca, modelo,
+                    volts, amperes, watts, presion_agua, primera_orden_id, ultima_orden_id, historial_fallas)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11)
+                RETURNING id
+            `, [serieNorm, cliFinal, tipoFinal, marcaFinal, modeloNorm,
+                volts, amperes, watts, presionAgua, ordenId, historial]);
+            maquinaId = ins.rows[0].id;
+        } else {
+            maquinaId = existe.rows[0].id;
+            const reparaciones   = (tiposServicio.includes('5') || tiposServicio.includes(5)) ? 1 : 0;
+            const mantenimientos = (tiposServicio.includes('3') || tiposServicio.includes(3)) ? 1 : 0;
+            const diagnosticos   = (tiposServicio.includes('2') || tiposServicio.includes(2)) ? 1 : 0;
+
+            // COALESCE: rellena campos NULL con datos nuevos, pero nunca sobrescribe lo existente con NULL.
+            const params = [
+                ordenId,                                       // $1
+                reparaciones, mantenimientos, diagnosticos,    // $2 $3 $4
+                marcaFinal, modeloNorm,                        // $5 $6
+                tipoFinal, cliFinal,                           // $7 $8
+                volts, amperes, watts, presionAgua             // $9 $10 $11 $12
+            ];
+
+            let sql = `
+                UPDATE maquinas SET
+                    ultima_orden_id            = $1,
+                    fecha_ultima_actualizacion = CURRENT_TIMESTAMP,
+                    total_servicios            = total_servicios + 1,
+                    total_reparaciones         = total_reparaciones + $2,
+                    total_mantenimientos       = total_mantenimientos + $3,
+                    total_diagnosticos         = total_diagnosticos + $4,
+                    id_marca                   = COALESCE(id_marca, $5),
+                    modelo                     = COALESCE(modelo, $6),
+                    id_tipo_equipo             = COALESCE(id_tipo_equipo, $7),
+                    id_cliente                 = COALESCE(id_cliente, $8),
+                    volts                      = COALESCE($9, volts),
+                    amperes                    = COALESCE($10, amperes),
+                    watts                      = COALESCE($11, watts),
+                    presion_agua               = COALESCE($12, presion_agua)
+            `;
+
+            if (descripcionFalla && descripcionFalla.trim() !== '') {
+                sql += `, historial_fallas = array_append(historial_fallas, $13) WHERE id = $14`;
+                params.push(descripcionFalla.trim(), maquinaId);
+            } else {
+                sql += ` WHERE id = $13`;
+                params.push(maquinaId);
+            }
+
+            await db.query(sql, params);
+        }
+
+        await actualizarPiezasInstaladas(maquinaId, ordenId);
+
+    } catch (err) {
+        console.error('Error registrando máquina:', err);
+    }
+}
+
+async function actualizarPiezasInstaladas(maquinaId, ordenId) {
+    try {
+        const piezas = await db.query(
+            `SELECT no_parte, descripcion, marca, cantidad
+             FROM piezas_danadas
+             WHERE id_orden_servicio = $1 AND no_parte IS NOT NULL`,
+            [ordenId]
+        );
+
+        if (piezas.rows.length === 0) return;
+
+        const maq = await db.query(
+            'SELECT piezas_instaladas FROM maquinas WHERE id = $1',
+            [maquinaId]
+        );
+        const piezasActuales = maq.rows[0]?.piezas_instaladas || [];
+
+        piezas.rows.forEach(p => {
+            piezasActuales.push({
+                no_parte: p.no_parte,
+                descripcion: p.descripcion,
+                marca: p.marca,
+                cantidad: p.cantidad,
+                fecha_instalacion: new Date().toISOString().split('T')[0],
+                orden_id: ordenId
+            });
+        });
+
+        await db.query(
+            'UPDATE maquinas SET piezas_instaladas = $1 WHERE id = $2',
+            [JSON.stringify(piezasActuales), maquinaId]
+        );
+    } catch (err) {
+        console.error('Error actualizando piezas instaladas:', err);
+    }
+}
+
+// ========== FIN FUNCIONES HELPER ==========
 
 app.get("/", (req, res)=>{ //pagina de inicio sesion
     const error = req.session.error; //mensaje de error en nuestro index.ejs con un if damos instruccion en caso de que exista esta variable (con valor asignado en http.post(/entrar) )
@@ -131,12 +281,11 @@ app.post("/entrar", (req, res) =>{ //boton ingresar a sesion (de index.ejs)
          req.session.error = 'No llenaste un campo';
         res.redirect("/");
     }else{
-    db.query('SELECT * FROM usuarios WHERE username=$1', [usuario], (err, result) =>{
+    db.query('SELECT * FROM usuarios WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)', [usuario], (err, result) =>{
         if (err){
-            console.log(err);
+            console.log("Error query usuarios:", err.message);
             res.redirect("/");
         }else if (result.rows.length === 0) {
-            console.log('Usuario no encontrado');
             req.session.error = 'Usuario no encontrado';
             res.redirect("/");
         }else{
@@ -144,11 +293,10 @@ app.post("/entrar", (req, res) =>{ //boton ingresar a sesion (de index.ejs)
             let role= result.rows[0].role;
             bcrypt.compare(contraseña, pass, (err, correcto) => {
                 if (err) {
-                    console.log(err);
+                    console.log("Error bcrypt:", err.message);
                      req.session.error = 'Error al autenticar';
                     res.redirect("/");
                 } else if (!correcto) {
-                    console.log("Contraseña incorrecta");
                     req.session.error = "Contraseña incorrecta";
                      res.redirect("/");
                 } else {
@@ -159,39 +307,9 @@ app.post("/entrar", (req, res) =>{ //boton ingresar a sesion (de index.ejs)
                     req.session.isAuthenticated = true;
 
                     if (role==1){
-                        res.render("menuAdmin.ejs", {});
+                        res.redirect("/menuAdmin");
                     }else if(role==2){
-                        const userId = result.rows[0].id;
-                        // Órdenes abiertas asignadas al técnico
-                        db.query(`SELECT s.id, TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at, estado, nombre
-                            FROM ordenes_servicio s
-                            INNER JOIN clientes c ON c.id=s.id_cliente
-                            WHERE s.estado='Abierto' AND s.id_usu_tecnico=$1
-                            ORDER BY s.id DESC`, [userId], (err, abiertas) =>{
-                            if(err){
-                                console.log("Error órdenes abiertas: " + err.stack);
-                                return res.redirect("/");
-                            }
-                            // Órdenes completadas del técnico
-                            db.query(`SELECT s.id, TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at,
-                                TO_CHAR(s.fecha_servicio, 'DD-MM-YYYY') AS fecha_servicio, estado, nombre
-                                FROM ordenes_servicio s
-                                INNER JOIN clientes c ON c.id=s.id_cliente
-                                WHERE s.estado='completada' AND s.id_usu_tecnico=$1
-                                ORDER BY s.id DESC`, [userId], (err, completadas) =>{
-                                if(err){
-                                    console.log("Error órdenes completadas: " + err.stack);
-                                    return res.redirect("/");
-                                }
-                                res.render("historialPendientes.ejs", {
-                                    usuario: usuario,
-                                    historialAbiertas: abiertas.rows,
-                                    historialCompletadas: completadas.rows,
-                                    totalAbiertas: abiertas.rows.length,
-                                    totalCompletadas: completadas.rows.length
-                                });
-                            });
-                        });
+                        res.redirect("/historialPendientesTecnico");
                     }
                 }
             });
@@ -224,49 +342,25 @@ app.post("/nuevoUsuario", (req, res) =>{
     let apellido= req.body.apellido;
     let boolean="true";
     let role= req.body.role;
-    console.log(role);
 
     bcrypt.hash(nuevaContraseñaEs, 10, (err, hashedPassword) => { //cifrando contraseña introducida
         if (err) {
-            console.log("hubo un error " + err.stack);
+            console.log("Error hash password:", err.message);
             res.status(500).send("Error creating user");
             return;
         }else{
     db.query('INSERT INTO usuarios (username, firstname, lastname, password, email, enabled, createat, role) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
         [nuevoUsuarioEs, nombre, apellido, hashedPassword, correo, boolean, hoy, role ],
-        (err, result) =>{ 
+        (err, result) =>{
             if(err){
-                console.log("hubo un error "+ err.stack);  
+                console.log("Error insert usuario:", err.message);
                 if (err.code === '23505' && err.constraint === 'usuarios_username_key') {
                 req.session.error = 'El nombre de usuario ya existe';
-                 res.redirect('/crearUsuario'); 
+                 res.redirect('/crearUsuario');
             }
         }else {
-                db.query('SELECT id, role FROM usuarios WHERE username=$1',
-                 [nuevoUsuarioEs],
-                 (err, result) =>{ 
-                        if(err){
-                    console.log("hubo un error "+ err.stack);  
-                 }else{
-                    console.log(result.rows);
-                    let usuarioId= result.rows[0].id;
-                    console.log(usuarioId);
-                    let roleId= result.rows[0].role;
-                    console.log(roleId);
-                    
-
-                    db.query('INSERT into usuarios_roles (usuario_id, role_id) VALUES ($1, $2)',
-                 [usuarioId,roleId ],
-                 (err, result) =>{ 
-                        if(err){
-                    console.log("hubo un error "+ err.stack);  
-                 }else{  
-                    console.log("usuario creado en base de datos");
-                     res.render("menuAdmin.ejs");
-                  }
-              });                 
-                  }
-              });  
+                console.log("Usuario creado exitosamente");
+                res.redirect("/menuAdmin");
             }
         });
         }
@@ -278,20 +372,44 @@ app.all("/historial", (req, res) =>{ //boton historial completo (de menuAdmin.ej
     req.session.error = 'No tienes permisos';
     return res.redirect("/");
   }
-db.query("SELECT s.id,  TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at, id_cliente, estado, nombre FROM public.ordenes_servicio s INNER JOIN clientes c ON (c.id=s.id_cliente) ORDER BY s.Id DESC", (err, result) =>{
-            if(err){
-                console.log("hubo un error "+ err.stack);
-            }else{
-                let miArray=result.rows;
-                const total=miArray.length;
-                res.render("historialCompleto.ejs", {
-                    historial:miArray,
-                    totalFilas: total
-                });
-            }
-        });
 
+  // Si viene de filtrado sin resultados, usar datos de sesión
+  if (req.session.historialData) {
+      const data = req.session.historialData;
+      req.session.historialData = null;
+      return res.render("historialCompleto.ejs", data);
+  }
 
+  // Paginación
+  const page = parseInt(req.query.page) || 1;
+  const limit = PAGINATION_LIMIT;
+  const offset = (page - 1) * limit;
+
+  // Contar total de órdenes
+  db.query("SELECT COUNT(*) FROM ordenes_servicio", (err, countResult) => {
+      if(err){
+          console.log("Error count ordenes:", err.message);
+          return res.redirect("/");
+      }
+      const totalRecords = parseInt(countResult.rows[0].count);
+      const totalPages = Math.ceil(totalRecords / limit);
+
+      // Obtener órdenes paginadas
+      db.query("SELECT s.id, TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at, id_cliente, estado, nombre FROM public.ordenes_servicio s INNER JOIN clientes c ON (c.id=s.id_cliente) ORDER BY s.Id DESC LIMIT $1 OFFSET $2",
+          [limit, offset], (err, result) =>{
+              if(err){
+                  console.log("Error query:", err.message);
+              }else{
+                  res.render("historialCompleto.ejs", {
+                      historial: result.rows,
+                      totalFilas: result.rows.length,
+                      currentPage: page,
+                      totalPages: totalPages,
+                      queryParams: ''
+                  });
+              }
+          });
+  });
 });
 
 app.post("/filtrado", (req, res) => { //boton filtro en /historial historialCompleto.ejs para folioFiltrado.ejs
@@ -300,33 +418,59 @@ app.post("/filtrado", (req, res) => { //boton filtro en /historial historialComp
     return res.redirect("/");
   }
     let nuevoFiltro = req.body.filtro;
-    db.query("SELECT s.id, TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at, id_cliente, estado, nombre FROM public.ordenes_servicio s INNER JOIN clientes c ON (c.id=s.id_cliente) WHERE c.nombre ILIKE $1 OR s.estado ILIKE $1 OR s.id::text ILIKE $1", [`%${nuevoFiltro}%`], (err, result) => {
-        if (err) {
-            console.log("Hubo un error EN PRIMERA INSTANCIA " + err.stack);
-        } else if (result.rows.length === 0) {
-            console.log("No se encontraron resultados para el filtro");
-            let noEncontrado=1;
-            db.query("SELECT s.id, TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at, id_cliente, estado, nombre FROM public.ordenes_servicio s INNER JOIN clientes c ON (c.id=s.id_cliente)", (err, result) =>{
-                if(err){
-                    console.log("hubo un error "+ err.stack);  
-                }else{
-                    let miArray=result.rows;
-                    const total=miArray.length;
-                    res.render("historialCompleto.ejs", {
-                        historial:miArray,
-                        totalFilas: total,
-                        notFound:noEncontrado
+    // Guardar filtro en sesión y redirigir
+    req.session.filtroOrdenes = nuevoFiltro;
+    res.redirect("/folioFiltrado?page=1");
+});
+
+app.get("/folioFiltrado", (req, res) => {
+    if (!req.session.user) {
+        req.session.error = 'No estás autenticado';
+        return res.redirect("/");
+    }
+
+    const filtro = req.session.filtroOrdenes;
+    if (!filtro) {
+        return res.redirect("/historial");
+    }
+
+    // Paginación
+    const page = parseInt(req.query.page) || 1;
+    const limit = PAGINATION_LIMIT;
+    const offset = (page - 1) * limit;
+
+    // Contar resultados filtrados
+    db.query("SELECT COUNT(*) FROM ordenes_servicio s INNER JOIN clientes c ON (c.id=s.id_cliente) WHERE c.nombre ILIKE $1 OR s.estado ILIKE $1 OR s.id::text ILIKE $1",
+        [`%${filtro}%`], (err, countResult) => {
+            if (err) {
+                console.log("Error count filtrado: " + err.stack);
+                return res.redirect("/historial");
+            }
+            const totalRecords = parseInt(countResult.rows[0].count);
+
+            if (totalRecords === 0) {
+                req.session.historialData = { historial: [], totalFilas: 0, notFound: 1, currentPage: 1, totalPages: 0, queryParams: '' };
+                return res.redirect("/historial");
+            }
+
+            const totalPages = Math.ceil(totalRecords / limit);
+
+            // Obtener resultados paginados
+            db.query("SELECT s.id, TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at, id_cliente, estado, nombre FROM public.ordenes_servicio s INNER JOIN clientes c ON (c.id=s.id_cliente) WHERE c.nombre ILIKE $1 OR s.estado ILIKE $1 OR s.id::text ILIKE $1 ORDER BY s.id DESC LIMIT $2 OFFSET $3",
+                [`%${filtro}%`, limit, offset], (err, result) => {
+                    if (err) {
+                        console.log("Error filtrado: " + err.stack);
+                        return res.redirect("/historial");
+                    }
+                    res.render("folioFiltrado.ejs", {
+                        historial: result.rows,
+                        filtro: filtro,
+                        currentPage: page,
+                        totalPages: totalPages,
+                        queryParams: ''
                     });
-                }
-            });    
-        } else {
-            let miArray = result.rows;
-            res.render("folioFiltrado.ejs", {
-                historial: miArray,
-                filtro: nuevoFiltro
-            });
-        }
-    });
+                });
+        });
 });
 
 // Vista de detalle de orden (historial inmutable + archivos)
@@ -358,13 +502,20 @@ app.get("/orden/:id", (req, res) => {
             o.amperes,
             o.watts,
             o.presion_agua,
-            o.modified_at,
-            o.modified_fields,
+            o.razon_no_completado,
+            o.piezas_en_espera,
             te.nombre as nombre_tipo_equipo,
-            m.nombre as nombre_marca
+            m.nombre as nombre_marca,
+            cd.calle_num_ext,
+            cd.no_int,
+            cd.colonia_localidad,
+            cd.codigo_postal,
+            cd.ciudad,
+            cd.referencia_dir
         FROM ordenes_servicio o
         LEFT JOIN tipos_equipo te ON o.id_tipo_equipo = te.id
         LEFT JOIN marcas m ON o.id_marca = m.id
+        LEFT JOIN cliente_direccion cd ON o.id_cliente_direccion = cd.id
         WHERE o.id = $1
     `, [ordenId], (err, ordenResult) => {
         if (err) {
@@ -409,7 +560,7 @@ app.get("/orden/:id", (req, res) => {
 
                 // Query para traer piezas dañadas
                 db.query(`
-                    SELECT no_parte, cantidad, descripcion
+                    SELECT no_parte, cantidad, descripcion, marca
                     FROM piezas_danadas
                     WHERE id_orden_servicio = $1
                 `, [ordenId], (err, piezasResult) => {
@@ -419,8 +570,9 @@ app.get("/orden/:id", (req, res) => {
 
                     const piezas = piezasResult ? piezasResult.rows : [];
 
-                    // Renderizar vista de detalle
-                    res.render("ordenDetalle.ejs", {
+                    // Admin ve la vista completa; técnico ve un resumen simple, solo lectura
+                    const viewName = req.session.role === 1 ? "ordenDetalle.ejs" : "ordenResumenTecnico.ejs";
+                    res.render(viewName, {
                         orden: orden,
                         fotos: fotos,
                         videos: videos,
@@ -439,18 +591,36 @@ app.all("/crearHabitual", (req, res)=>{ //boton crear orden con cliente habitual
     req.session.error = 'No tienes permisos';
     return res.redirect("/");
   }
-    db.query("SELECT id, nombre, rfc, email FROM clientes", (err, result) =>{
+
+    // Paginación
+    const page = parseInt(req.query.page) || 1;
+    const limit = PAGINATION_LIMIT;
+    const offset = (page - 1) * limit;
+
+    // Contar total de clientes
+    db.query("SELECT COUNT(*) FROM clientes", (err, countResult) => {
         if(err){
-            console.log("hubo un error "+ err.stack);  
-        }else{
-            let clientesList=result.rows;
-            let clientesListSize= clientesList.length;
-            res.render("clienteHabitual.ejs", {
-                clientes:clientesList,
-                size: clientesListSize
-            });
+            console.log("Error count clientes: "+ err.stack);
+            return res.redirect("/");
         }
-    }); 
+        const totalRecords = parseInt(countResult.rows[0].count);
+        const totalPages = Math.ceil(totalRecords / limit);
+
+        // Obtener clientes paginados
+        db.query("SELECT id, nombre, rfc, email FROM clientes ORDER BY nombre ASC LIMIT $1 OFFSET $2", [limit, offset], (err, result) =>{
+            if(err){
+                console.log("Error query:", err.message);
+            }else{
+                res.render("clienteHabitual.ejs", {
+                    clientes: result.rows,
+                    size: result.rows.length,
+                    currentPage: page,
+                    totalPages: totalPages,
+                    queryParams: ''
+                });
+            }
+        });
+    });
 });
 
 app.post("/buscarCliente", (req, res) => { //boton filtro /buscarCliente en clienteHabitual.ejs
@@ -459,35 +629,60 @@ app.post("/buscarCliente", (req, res) => { //boton filtro /buscarCliente en clie
     return res.redirect("/");
   }
     let nombreEscrito = req.body.filtro[0];
-    db.query(`SELECT id, nombre, rfc, email FROM clientes WHERE nombre ILIKE $1 OR rfc ILIKE $1 OR email ILIKE $1 OR trim(id::text) LIKE $1`, [`%${String(nombreEscrito)}%`], (err, result) => {
-        if (err) {
-            console.log("Hubo un error " + err.stack);
-        } else if (result.rows.length === 0) {
-            console.log("No se encontraron resultados para el filtro");
-            let noEncontrado=1;
-                db.query("SELECT id, nombre, rfc, email FROM clientes", (err, result) =>{
-                    if(err){
-                        console.log("hubo un error "+ err.stack);  
-                    }else{
-                        let clientesList=result.rows;
-                        let clientesListSize= clientesList.length;
-                        res.render("clienteHabitual.ejs", {
-                            clientes:clientesList,
-                            size: clientesListSize,
-                            notFound:noEncontrado
-                        });
+    // Guardar filtro en sesión y redirigir
+    req.session.filtroClientes = nombreEscrito;
+    res.redirect("/nombreFiltrado?page=1");
+});
+
+app.get("/nombreFiltrado", (req, res) => {
+    if (!req.session.user) {
+        req.session.error = 'No estás autenticado';
+        return res.redirect("/");
+    }
+
+    const filtro = req.session.filtroClientes;
+    if (!filtro) {
+        return res.redirect("/crearHabitual");
+    }
+
+    // Paginación
+    const page = parseInt(req.query.page) || 1;
+    const limit = PAGINATION_LIMIT;
+    const offset = (page - 1) * limit;
+
+    // Contar resultados filtrados
+    db.query(`SELECT COUNT(*) FROM clientes WHERE nombre ILIKE $1 OR rfc ILIKE $1 OR email ILIKE $1 OR trim(id::text) LIKE $1`,
+        [`%${String(filtro)}%`], (err, countResult) => {
+            if (err) {
+                console.log("Error count clientes filtrado: " + err.stack);
+                return res.redirect("/crearHabitual");
+            }
+            const totalRecords = parseInt(countResult.rows[0].count);
+
+            if (totalRecords === 0) {
+                // Sin resultados, volver a lista completa con mensaje
+                return res.redirect("/crearHabitual");
+            }
+
+            const totalPages = Math.ceil(totalRecords / limit);
+
+            // Obtener resultados paginados
+            db.query(`SELECT id, nombre, rfc, email FROM clientes WHERE nombre ILIKE $1 OR rfc ILIKE $1 OR email ILIKE $1 OR trim(id::text) LIKE $1 ORDER BY nombre ASC LIMIT $2 OFFSET $3`,
+                [`%${String(filtro)}%`, limit, offset], (err, result) => {
+                    if (err) {
+                        console.log("Error clientes filtrado: " + err.stack);
+                        return res.redirect("/crearHabitual");
                     }
-                }); 
-        } else {
-            let miArray = result.rows;
-            let size= miArray.length;
-            res.render("nombreFiltrado.ejs", {
-                cliente: miArray,
-                filtro: nombreEscrito,
-                size: size
-            });
-        }
-    });
+                    res.render("nombreFiltrado.ejs", {
+                        cliente: result.rows,
+                        filtro: filtro,
+                        size: result.rows.length,
+                        currentPage: page,
+                        totalPages: totalPages,
+                        queryParams: ''
+                    });
+                });
+        });
 });
 
 app.post("/usarCliente", (req, res)=>{ //boton para seleccionar cliente en clienteHabitual.ejs para clienteHabitualSelected.ejs
@@ -496,21 +691,19 @@ app.post("/usarCliente", (req, res)=>{ //boton para seleccionar cliente en clien
     return res.redirect("/");
   }
     let clienteSelected=req.body.clienteSelecButton;
-    console.log("cliente selected es: ", clienteSelected); //es el id del cliente
     db.query("SELECT last_value + 1 AS mayor_folio FROM ordenes_servicio_id_seq", (err, result) =>{     //folio es "id" en base de datos tabla ordenes_servicio
         if(err){
-            console.log("hubo un error "+ err.stack);
+            console.log("Error query:", err.message);
         }else{
             let nextFolio=result.rows[0].mayor_folio;
 
             db.query("SELECT s.id, id_cliente, calle_num_ext, colonia_localidad, codigo_postal, telefono, referencia_dir, ciudad, no_int, nombre, rfc, email FROM public.cliente_direccion s INNER JOIN clientes c ON (c.id=s.id_cliente) WHERE s.id_cliente=$1",[clienteSelected], (err, result) =>{ //seleccionar where id=id seleccionado de tablas clientes y cliente_direccion
             if(err){
-                console.log("hubo un error "+ err.stack);
+                console.log("Error query:", err.message);
             }else{
                 let arrayClienteSelected=result.rows;
                 // Verificar si hay direcciones para este cliente
                 if (arrayClienteSelected.length === 0) {
-                    console.log("Cliente sin direcciones registradas");
                     req.session.error = 'Este cliente no tiene direcciones registradas. Por favor agregue una dirección primero.';
                     return res.redirect("/crearHabitual");
                 }
@@ -546,10 +739,13 @@ app.post("/agregarDireccion", (req, res) => { //agregar nueva dirección a clien
     }
     const { idCliente, calle, numeroInterior, Colonia, cPostal, telefono, ciudad, referencia } = req.body;
 
+    // Convertir string vacío a null para referencia
+    const referenciaFinal = referencia || null;
+
     // Solo insertar la nueva dirección (NO modifica datos del cliente)
     db.query(
         'INSERT INTO cliente_direccion (id_cliente, calle_num_ext, no_int, colonia_localidad, codigo_postal, telefono, ciudad, referencia_dir) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-        [idCliente, calle, numeroInterior, Colonia, cPostal, telefono, ciudad, referencia],
+        [idCliente, calle, numeroInterior, Colonia, cPostal, telefono, ciudad, referenciaFinal],
         (err) => {
             if (err) {
                 console.log("Error al agregar dirección: " + err.stack);
@@ -573,17 +769,15 @@ app.post("/direccionSele", (req, res)=>{ //boton para seleccionar cliente en cli
   }
     let opcionPresionada = req.body.opcionPresionada;
     let clienteSelecButton=req.body.botonMaster; //id de direccion cliente
-    console.log("direccion a buscar es: ",clienteSelecButton); //id de direccion cliente
     let nuevoCliente=req.body.nuevoCliente;
-    console.log("cliente seleccionado es: ",nuevoCliente); //id de cliente
     db.query("SELECT last_value + 1 AS mayor_folio FROM ordenes_servicio_id_seq", (err, result) =>{     //folio es "id" en base de datos tabla ordenes_servicio
         if(err){
-            console.log("hubo un error "+ err.stack);
+            console.log("Error query:", err.message);
         }else{
             let nextFolio=result.rows[0].mayor_folio;
              db.query("SELECT s.id, id_cliente, calle_num_ext, colonia_localidad, codigo_postal, telefono, referencia_dir, ciudad, no_int, nombre, rfc, email FROM public.cliente_direccion s INNER JOIN clientes c ON (c.id=s.id_cliente) WHERE s.id_cliente=$1",[nuevoCliente], (err, result) =>{ //seleccionar where id=id seleccionado de tablas clientes y cliente_direccion
             if(err){
-                console.log("hubo un error "+ err.stack);
+                console.log("Error query:", err.message);
             }else{
                 let arrayClienteSelected=result.rows;
                 let direccion=result.rows[0].id; //id de direccion tabla cliente_direccion
@@ -624,6 +818,7 @@ app.post("/guardarOrdenHabitual", (req, res) =>{ //boton guardar orden de client
     let estado= req.body.estado;
     let tecnicoAsignado= req.body.tecnicoAsignado;
     let cliente= req.body.idCliente;
+    let idDireccion= req.body.idDireccion;
     let nombreCliente= req.body.nombreCliente;
     let correo= req.body.correo;
     let rfc= req.body.rfc;
@@ -641,8 +836,6 @@ app.post("/guardarOrdenHabitual", (req, res) =>{ //boton guardar orden de client
     let presion_agua = req.body.presion || null;
     let descripcion_falla = req.body.fallaReportada || null;
 
-    console.log("Nuevo folio es "+esteFolio);
-    console.log("📸 SNAPSHOT:", { nombreCliente, correo, rfc, telefono });
 
     // Crear snapshot de datos iniciales del admin
     const snapshotAdmin = JSON.stringify({
@@ -653,11 +846,11 @@ app.post("/guardarOrdenHabitual", (req, res) =>{ //boton guardar orden de client
     });
 
     // Insertar orden con campos técnicos opcionales + snapshot
-    db.query(`INSERT INTO ordenes_servicio (id_cliente, estado, cliente_nombre, cliente_email, cliente_rfc, cliente_telefono, id_usu_tecnico, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, datos_iniciales_admin) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
-        [cliente, estado, nombreCliente, correo, rfc, telefono, tecnicoAsignado, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, snapshotAdmin],
+    db.query(`INSERT INTO ordenes_servicio (id_cliente, id_cliente_direccion, estado, cliente_nombre, cliente_email, cliente_rfc, cliente_telefono, id_usu_tecnico, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, datos_iniciales_admin) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
+        [cliente, idDireccion, estado, nombreCliente, correo, rfc, telefono, tecnicoAsignado, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, snapshotAdmin],
         (err, resultOrden) =>{
             if(err){
-                console.log("hubo un error "+ err.stack);
+                console.log("Error query:", err.message);
                 return res.status(500).send("Error al crear orden");
             }
             const ordenId = resultOrden.rows[0].id;
@@ -673,13 +866,13 @@ app.post("/guardarOrdenHabitual", (req, res) =>{ //boton guardar orden de client
                             if(err) console.log("Error tipos servicio:", err.message);
                             insertCount++;
                             if (insertCount === checkSelected.length) {
-                                res.render("menuAdmin.ejs", {});
+                                res.redirect("/menuAdmin");
                             }
                         }
                     );
                 });
             } else {
-                res.render("menuAdmin.ejs", {});
+                res.redirect("/menuAdmin");
             }
         }
     );
@@ -692,7 +885,7 @@ app.post("/crear", (req, res) =>{ //boton crear orden con nuevo cliente (de menu
   }
     db.query("SELECT last_value + 1 AS mayor_folio FROM ordenes_servicio_id_seq", (err, result) =>{     //folio es "id" en base de datos tabla ordenes_servicio
         if(err){
-            console.log("hubo un error "+ err.stack);
+            console.log("Error query:", err.message);
         }else{
             let nextFolio=result.rows[0].mayor_folio;
             // Obtener lista de técnicos
@@ -711,6 +904,157 @@ app.post("/crear", (req, res) =>{ //boton crear orden con nuevo cliente (de menu
     });
 });
 
+// Plantilla imprimible de la orden (POST) — captura el estado actual del formulario sin guardar en BD.
+// Usado por los formularios de creación de orden (cliente nuevo / cliente habitual).
+app.post("/imprimir-orden", async (req, res) => {
+    if (!req.session.user || req.session.role !== 1) {
+        req.session.error = 'No tienes permisos';
+        return res.redirect("/");
+    }
+
+    const b = req.body;
+    const data = {
+        nombreCliente: b.nombreCliente || '',
+        correo:        b.correo || '',
+        rfc:           b.rfc || '',
+        calle:         b.calle || '',
+        numeroInterior:b.numeroInterior || '',
+        colonia:       b.colonia || b.Colonia || '',
+        cPostal:       b.cPostal || '',
+        telefono:      b.telefono || '',
+        ciudad:        b.ciudad || '',
+        referencia:    b.referenciaDireccion || b.referencia || '',
+        folio:         b.nuevoFolio || '',
+        fecha:         b.valorLabel || '',
+        estado:        b.estado || 'Abierto',
+        tipo:          b.tipo || '',
+        marca:         b.marca || '',
+        modelo:        b.modelo || '',
+        serie:         b.serie || '',
+        voltaje:       b.voltaje || '',
+        amperaje:      b.amperaje || '',
+        watts:         b.watts || '',
+        presion:       b.presion || '',
+        fallaReportada:b.fallaReportada || '',
+        trabajoRealizado: '',
+        comentarios:    '',
+        razonNoCompletado: '',
+        piezasEnEspera: '',
+        refacciones:   [],
+        tipoServicios: Array.isArray(b['checkBox[]']) ? b['checkBox[]']
+                       : Array.isArray(b.checkBox)   ? b.checkBox
+                       : (b.checkBox ? [b.checkBox] : [])
+    };
+
+    // Lookup nombre del técnico si viene un id
+    let tecnicoNombre = '';
+    if (b.tecnicoAsignado) {
+        try {
+            const r = await db.query(
+                `SELECT COALESCE(NULLIF(TRIM(CONCAT_WS(' ', firstname, lastname)), ''), username) AS nombre
+                 FROM usuarios WHERE id = $1`,
+                [b.tecnicoAsignado]
+            );
+            if (r.rows.length > 0) tecnicoNombre = r.rows[0].nombre;
+        } catch (e) { /* dejar vacío si falla */ }
+    }
+    data.tecnicoNombre = tecnicoNombre;
+
+    res.render("imprimirOrden.ejs", { data });
+});
+
+// Plantilla imprimible de una orden EXISTENTE (GET por id) — usado desde el detalle de la orden
+// para imprimir cuando aún no se completa (Abierto o en_seguimiento).
+app.get("/imprimir-orden/:id", async (req, res) => {
+    if (!req.session.user) {
+        req.session.error = 'No estás autenticado';
+        return res.redirect("/");
+    }
+
+    try {
+        const ordenId = parseInt(req.params.id);
+        if (!ordenId) return res.redirect("/");
+
+        const ordenResult = await db.query(`
+            SELECT
+                o.id AS folio,
+                TO_CHAR(o.create_at, 'DD-MM-YYYY') AS fecha_creacion,
+                o.estado,
+                o.cliente_nombre, o.cliente_email, o.cliente_rfc, o.cliente_telefono,
+                o.descripcion_falla, o.trabajo_realizado, o.comentarios,
+                o.modelo, o.serie, o.volts, o.amperes, o.watts, o.presion_agua,
+                o.razon_no_completado, o.piezas_en_espera,
+                te.nombre AS tipo_equipo_nombre,
+                m.nombre  AS marca_nombre,
+                cd.calle_num_ext, cd.no_int, cd.colonia_localidad, cd.codigo_postal, cd.ciudad, cd.referencia_dir,
+                COALESCE(NULLIF(TRIM(CONCAT_WS(' ', u.firstname, u.lastname)), ''), u.username) AS tecnico_nombre
+            FROM ordenes_servicio o
+            LEFT JOIN tipos_equipo te    ON o.id_tipo_equipo = te.id
+            LEFT JOIN marcas       m     ON o.id_marca = m.id
+            LEFT JOIN cliente_direccion cd ON o.id_cliente_direccion = cd.id
+            LEFT JOIN usuarios     u     ON u.id = o.id_usu_tecnico
+            WHERE o.id = $1
+        `, [ordenId]);
+
+        if (ordenResult.rows.length === 0) return res.redirect("/");
+        const o = ordenResult.rows[0];
+
+        const [tiposRes, refRes] = await Promise.all([
+            db.query(
+                `SELECT id_tipo_servicio AS id
+                 FROM ordenes_servicio_tipos_servicio
+                 WHERE id_orden_servicio = $1`,
+                [ordenId]
+            ),
+            db.query(
+                `SELECT no_parte, cantidad, descripcion, marca
+                 FROM piezas_danadas
+                 WHERE id_orden_servicio = $1`,
+                [ordenId]
+            )
+        ]);
+
+        const data = {
+            folio:           o.folio,
+            fecha:           o.fecha_creacion,
+            estado:          o.estado,
+            nombreCliente:   o.cliente_nombre || '',
+            correo:          o.cliente_email || '',
+            rfc:             o.cliente_rfc || '',
+            telefono:        o.cliente_telefono || '',
+            calle:           o.calle_num_ext || '',
+            numeroInterior:  o.no_int || '',
+            colonia:         o.colonia_localidad || '',
+            cPostal:         o.codigo_postal || '',
+            ciudad:          o.ciudad || '',
+            referencia:      o.referencia_dir || '',
+            tipo:            '',
+            marca:           '',
+            tipoNombre:      o.tipo_equipo_nombre || '',
+            marcaNombre:     o.marca_nombre || '',
+            modelo:          o.modelo || '',
+            serie:           o.serie || '',
+            voltaje:         o.volts || '',
+            amperaje:        o.amperes || '',
+            watts:           o.watts || '',
+            presion:         o.presion_agua || '',
+            fallaReportada:  o.descripcion_falla || '',
+            trabajoRealizado:o.trabajo_realizado || '',
+            comentarios:     o.comentarios || '',
+            razonNoCompletado: o.razon_no_completado || '',
+            piezasEnEspera:    o.piezas_en_espera || '',
+            tipoServicios:   tiposRes.rows.map(r => String(r.id)),
+            refacciones:     refRes.rows,
+            tecnicoNombre:   o.tecnico_nombre || ''
+        };
+
+        res.render("imprimirOrden.ejs", { data });
+    } catch (err) {
+        console.log("Error /imprimir-orden/:id:", err.stack);
+        res.redirect("/");
+    }
+});
+
 app.post("/guardarOrden", (req, res) =>{ //boton guardar orden de cliente nuevo (de pagina1.ejs) para enviar datos a tablas: clientes, ordenes_servicio, cliente_direccion
     if (!req.session.user) {
     req.session.error = 'No estás autenticado';
@@ -725,7 +1069,7 @@ app.post("/guardarOrden", (req, res) =>{ //boton guardar orden de cliente nuevo 
     let cPostal= req.body.cPostal;
     let telefono= req.body.telefono;
     let ciudad= req.body.ciudad;
-    let referencia= req.body.referenciaDireccion;
+    let referencia= req.body.referenciaDireccion || null;
     let fecha= req.body.fecha;
     let esteFolio= req.body.nuevoFolio;
     esteFolio=parseInt(esteFolio);
@@ -757,33 +1101,33 @@ app.post("/guardarOrden", (req, res) =>{ //boton guardar orden de cliente nuevo 
         [nombreCliente, rfc, correo],
         (err, resultCliente) =>{
             if(err){
-                console.log("hubo un error "+ err.stack);
+                console.log("Error query:", err.message);
                 return res.status(500).send("Error al crear cliente");
             }
 
             const nuevoIdCliente = resultCliente.rows[0].id;
-            console.log("Listo db clientes! ID:", nuevoIdCliente);
 
-            // PASO 2: Insertar orden con campos técnicos opcionales + snapshot
-            db.query(`INSERT INTO ordenes_servicio (id_cliente, fecha_servicio, estado, cliente_nombre, cliente_email, cliente_rfc, cliente_telefono, id_usu_tecnico, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, datos_iniciales_admin) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
-                [nuevoIdCliente, fecha, estado, nombreCliente, correo, rfc, telefono, tecnicoAsignado, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, snapshotAdmin],
-                (err, resultOrden) =>{
+            // PASO 2: Insertar dirección del cliente y obtener su ID
+            db.query(`INSERT INTO cliente_direccion (id_cliente, calle_num_ext, colonia_localidad, codigo_postal, telefono, referencia_dir, ciudad, no_int) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+                [nuevoIdCliente, calle, colonia, cPostal, telefono, referencia, ciudad, numeroInterior],
+                (err, resultDireccion) =>{
                     if(err){
-                        console.log("hubo un error "+ err.stack);
-                        return res.status(500).send("Error al crear orden");
+                        console.log("Error query:", err.message);
+                        return res.status(500).send("Error al crear dirección");
                     }
-                    const ordenId = resultOrden.rows[0].id;
-                    console.log("Listo db ordenes_servicio! ID:", ordenId);
 
-                    // PASO 3: Insertar dirección del cliente
-                    db.query(`INSERT INTO cliente_direccion (id_cliente, calle_num_ext, colonia_localidad, codigo_postal, telefono, referencia_dir, ciudad, no_int) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-                        [nuevoIdCliente, calle, colonia, cPostal, telefono, referencia, ciudad, numeroInterior],
-                        (err, result) =>{
+                    const nuevoDireccionId = resultDireccion.rows[0].id;
+
+                    // PASO 3: Insertar orden con dirección asociada
+                    db.query(`INSERT INTO ordenes_servicio (id_cliente, id_cliente_direccion, fecha_servicio, estado, cliente_nombre, cliente_email, cliente_rfc, cliente_telefono, id_usu_tecnico, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, datos_iniciales_admin) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
+                        [nuevoIdCliente, nuevoDireccionId, fecha, estado, nombreCliente, correo, rfc, telefono, tecnicoAsignado, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, snapshotAdmin],
+                        (err, resultOrden) =>{
                             if(err){
-                                console.log("hubo un error "+ err.stack);
-                                return res.status(500).send("Error al crear dirección");
+                                console.log("Error query:", err.message);
+                                return res.status(500).send("Error al crear orden");
                             }
-                            console.log("Listo db cliente_direccion!");
+                            const ordenId = resultOrden.rows[0].id;
+                            console.log("Listo db ordenes_servicio! ID:", ordenId);
 
                             // PASO 4: Insertar tipos de servicio si se seleccionaron
                             if (checkSelected.length > 0) {
@@ -795,13 +1139,13 @@ app.post("/guardarOrden", (req, res) =>{ //boton guardar orden de cliente nuevo 
                                             if(err) console.log("Error tipos servicio:", err.message);
                                             insertCount++;
                                             if (insertCount === checkSelected.length) {
-                                                res.render("menuAdmin.ejs", {});
+                                                res.redirect("/menuAdmin");
                                             }
                                         }
                                     );
                                 });
                             } else {
-                                res.render("menuAdmin.ejs", {});
+                                res.redirect("/menuAdmin");
                             }
                         }
                     );
@@ -820,9 +1164,6 @@ app.post("/seguimiento", (req, res) =>{ //Boton para seleccionar orden en sesion
     let clienteSeleccionado= JSON.parse(req.body.seguimiento);
     const ordenId = clienteSeleccionado.id;
 
-    console.log("🔍 /seguimiento - Cliente seleccionado:", clienteSeleccionado);
-    console.log("🔍 /seguimiento - ID Cliente:", clienteSeleccionado.id_cliente);
-
     // Cargar datos de la orden
     db.query("SELECT * FROM ordenes_servicio WHERE id=$1", [ordenId], (err, ordenResult)=>{
         if(err){
@@ -837,19 +1178,29 @@ app.post("/seguimiento", (req, res) =>{ //Boton para seleccionar orden en sesion
 
             const tiposSeleccionados = tiposResult ? tiposResult.rows.map(t => t.id_tipo_servicio) : [];
 
-            console.log("✅ Pasando a pagina2 - ID Cliente:", orden.id_cliente);
-
-            res.render("pagina2.ejs",{
+            // Guardar en sesión y redirect
+            req.session.pagina2Data = {
                 usuario: usuario,
                 folio: ordenId,
                 clienteActual: clienteSeleccionado.nombre,
-                idCliente: orden.id_cliente,  // ← Usar id_cliente de la BD, no del JSON
+                idCliente: orden.id_cliente,
                 create_at: clienteSeleccionado.create_at,
                 orden: orden,
                 tiposSeleccionados: tiposSeleccionados
-            });
+            };
+            res.redirect("/pagina2");
         });
     });
+});
+
+app.get("/pagina2", (req, res) => {
+    if (!req.session.user || !req.session.pagina2Data) {
+        req.session.error = 'Sesión inválida';
+        return res.redirect("/");
+    }
+    const data = req.session.pagina2Data;
+    req.session.pagina2Data = null; // Limpiar después de usar
+    res.render("pagina2.ejs", data);
 });
 
 app.post("/verCambios", (req, res)=>{ // Ver comparación datos admin vs técnico
@@ -858,7 +1209,6 @@ app.post("/verCambios", (req, res)=>{ // Ver comparación datos admin vs técnic
     return res.redirect("/");
   }
     const ordenId = req.body.ordenId;
-    console.log("🔍 Ver cambios - Orden ID:", ordenId);
 
     // Cargar orden actual con todos los datos
     db.query("SELECT *, id as folio FROM ordenes_servicio WHERE id=$1", [ordenId], (err, ordenResult)=>{
@@ -867,7 +1217,6 @@ app.post("/verCambios", (req, res)=>{ // Ver comparación datos admin vs técnic
             return res.redirect("/historial");
         }
         const orden = ordenResult.rows[0];
-        console.log("✅ Orden encontrada:", ordenId);
 
         // Cargar tipos de servicio actuales
         db.query("SELECT id_tipo_servicio FROM ordenes_servicio_tipos_servicio WHERE id_orden_servicio=$1", [ordenId], (err, tiposResult)=>{
@@ -878,17 +1227,24 @@ app.post("/verCambios", (req, res)=>{ // Ver comparación datos admin vs técnic
             // Parsear datos iniciales del admin
             const datosIniciales = orden.datos_iniciales_admin ? JSON.parse(orden.datos_iniciales_admin) : null;
 
-            console.log("📊 Datos iniciales:", datosIniciales);
-            console.log("📊 Tipos actuales:", tiposActuales);
-            console.log("🎨 Renderizando comparacionCambios.ejs");
-
-            res.render("comparacionCambios.ejs",{
+            req.session.comparacionData = {
                 orden: orden,
                 datosIniciales: datosIniciales,
                 tiposActuales: tiposActuales
-            });
+            };
+            res.redirect("/comparacionCambios");
         });
     });
+});
+
+app.get("/comparacionCambios", (req, res) => {
+    if (!req.session.user || !req.session.comparacionData) {
+        req.session.error = 'Sesión inválida';
+        return res.redirect("/");
+    }
+    const data = req.session.comparacionData;
+    req.session.comparacionData = null;
+    res.render("comparacionCambios.ejs", data);
 });
 
 app.post("/pagina3", (req, res)=>{ //boton en pagina2.ejs para ir a pagina 3  
@@ -900,8 +1256,6 @@ app.post("/pagina3", (req, res)=>{ //boton en pagina2.ejs para ir a pagina 3
     let idCliente=req.body.idCliente;
     let clienteActual= req.body.clienteActual;
     let folio=req.body.folio;
-
-    console.log("🔍 /pagina3 - ID Cliente:", idCliente, "| Folio:", folio, "| Cliente:", clienteActual);
     let checkSelected=req.body.checkBox;
     if (checkSelected== null) {
          checkSelected=["7"]; //si tecnico no selecciona check box en automatico se elgirá "otro" = 7
@@ -909,7 +1263,6 @@ app.post("/pagina3", (req, res)=>{ //boton en pagina2.ejs para ir a pagina 3
     let tipo=req.body.tipo;
     let marca=req.body.marca;
     let modelo=req.body.modelo;
-    console.log(marca);
     let serie=req.body.serie;
     let voltaje=req.body.voltaje;
     let amperaje=req.body.amperaje;
@@ -919,9 +1272,7 @@ app.post("/pagina3", (req, res)=>{ //boton en pagina2.ejs para ir a pagina 3
     let fallas=req.body.fallas;
     let descripcion=req.body.descripcion;
 
-    // 🔥 GUARDADO INMEDIATO - Guardar datos del equipo ANTES de ir a pagina3
-    console.log("💾 GUARDADO INTERMEDIO - Orden:", folio);
-
+    // Guardar datos del equipo ANTES de ir a pagina3
     // Primero eliminar tipos de servicio anteriores
     db.query(`DELETE FROM ordenes_servicio_tipos_servicio WHERE id_orden_servicio=$1`, [folio], (err) => {
         if(err) console.log("Error limpiando tipos servicio:", err.message);
@@ -935,9 +1286,6 @@ app.post("/pagina3", (req, res)=>{ //boton en pagina2.ejs para ir a pagina 3
                     (err) => {
                         if(err) console.log("Error guardando tipo servicio:", err.message);
                         insertCount++;
-                        if (insertCount === checkSelected.length) {
-                            console.log("✅ Tipos de servicio guardados");
-                        }
                     }
                 );
             });
@@ -953,14 +1301,12 @@ app.post("/pagina3", (req, res)=>{ //boton en pagina2.ejs para ir a pagina 3
          voltaje || null, amperaje || null, watts || null, presion || null, fallas || null, folio],
         (err) => {
             if(err) {
-                console.log("❌ ERROR CRÍTICO guardando equipo:", err.stack);
-            } else {
-                console.log("✅ Datos del equipo guardados");
+                console.log("Error guardando equipo:", err.message);
             }
         }
     );
 
-    res.render("pagina3.ejs", {
+    req.session.pagina3Data = {
         create_at:create_at,
         idCliente:idCliente,
         clienteActual:clienteActual,
@@ -976,9 +1322,19 @@ app.post("/pagina3", (req, res)=>{ //boton en pagina2.ejs para ir a pagina 3
         presion:presion,
         encargado:encargado,
         fallas:fallas,
-        descripcion:descripcion,
-        folio:folio
-    });
+        descripcion:descripcion
+    };
+    res.redirect("/pagina3");
+});
+
+app.get("/pagina3", (req, res) => {
+    if (!req.session.user || !req.session.pagina3Data) {
+        req.session.error = 'Sesión inválida';
+        return res.redirect("/");
+    }
+    const data = req.session.pagina3Data;
+    req.session.pagina3Data = null;
+    res.render("pagina3.ejs", data);
 });
 
 app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite hasta 10 archivos (fotos/videos)
@@ -987,20 +1343,15 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
     return res.redirect("/");
   }
     // Los archivos ya están guardados en disco por multer
-    const archivosSubidos = req.files || []; // Array de archivos subidos
-    console.log(`📁 ${archivosSubidos.length} archivos subidos`);
+    const archivosSubidos = req.files || [];
     let create_at=req.body.create_at;
     let hoy=fecha.split('/').reverse().join('-');
-    console.log("📅 Fecha:", hoy);
     let idCliente=req.body.idCliente;
-    console.log("🔍 ID Cliente recibido:", idCliente, "| Tipo:", typeof idCliente);
     let clienteActual=req.body.clienteActual;
-    console.log("👤 Cliente actual:", clienteActual);
 
     // Validación crítica
     if (!idCliente || idCliente === '' || idCliente === 'undefined') {
-        console.log("❌ ERROR CRÍTICO: idCliente está vacío o undefined");
-        console.log("📋 Todos los datos recibidos:", req.body);
+        console.log("Error: idCliente vacio o undefined");
         return res.status(400).send("Error: ID de cliente no proporcionado. Por favor, vuelve a seleccionar la orden desde el historial.");
     }
     let folio=req.body.folio;
@@ -1017,17 +1368,17 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
     let descripcion_falla=req.body.fallas;
     let trabajo_realizado=req.body.descripcion;
     let comentarios=req.body.comentarios;
-    let estado= "completada"; //completada o Abierto
+    let estado= req.body.estadoOrden || "completada"; //completada, Abierto o en_seguimiento
+    let razon_no_completado = req.body.razonNoCompletado || null;
+    let piezas_en_espera = req.body.piezasEnEspera || null;
     let sizeCheckbox=checkSelectedA.length;
-     const partesUtilizadas = req.body.partesUtilizadas; 
-     console.log(partesUtilizadas)
+     const partesUtilizadas = req.body.partesUtilizadas;
      let partesUtilizadasSize;
     if(partesUtilizadas===undefined){
     partesUtilizadasSize=0;
     }else{
     partesUtilizadasSize=partesUtilizadas.length;
     }
-    console.log("🔥 GUARDADO FINAL - Orden:", folio);
 
     // Primero eliminar tipos de servicio anteriores (evita duplicados)
     db.query(`DELETE FROM ordenes_servicio_tipos_servicio WHERE id_orden_servicio=$1`, [folio], (err) => {
@@ -1041,11 +1392,9 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
                     [folio, checkSelectedA[i]],
                     (err) => {
                         if(err) console.log("Error tipos servicio:", err.stack);
-                        else console.log("✅ Tipo servicio insertado:", checkSelectedA[i]);
 
                         tiposInsertados++;
                         if(tiposInsertados === sizeCheckbox) {
-                            console.log("✅ TODOS los tipos de servicio guardados");
                             actualizarOrden();
                         }
                     }
@@ -1061,19 +1410,30 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
     });
 
     function actualizarOrden() {
-        db.query(`UPDATE ordenes_servicio SET id_tipo_equipo=$1, id_marca=$2, modelo=$3, serie=$4, descripcion_falla=$5, volts=$6, amperes=$7, watts=$8,
-            presion_agua=$9, trabajo_realizado=$10, comentarios=$11, fecha_servicio=$12, estado=$13, imagen=$14 WHERE id= $15`,
-            [id_tipo_equipo,id_marca, modelo,serie, descripcion_falla,volts, amperes,watts, presion_agua,trabajo_realizado,comentarios,hoy, estado, null, folio ],
-            (err, result) =>{ 
+        // Si el estado es "completada", NO sobrescribir razon_no_completado ni piezas_en_espera
+        // para preservar el historial de seguimiento previo
+        let updateQuery, updateValues;
+
+        if (estado === 'en_seguimiento') {
+            // Actualizar TODO, incluyendo razón y piezas
+            updateQuery = `UPDATE ordenes_servicio SET id_tipo_equipo=$1, id_marca=$2, modelo=$3, serie=$4, descripcion_falla=$5, volts=$6, amperes=$7, watts=$8,
+                presion_agua=$9, trabajo_realizado=$10, comentarios=$11, fecha_servicio=$12, estado=$13, razon_no_completado=$14, piezas_en_espera=$15 WHERE id=$16`;
+            updateValues = [id_tipo_equipo, id_marca, modelo, serie, descripcion_falla, volts, amperes, watts, presion_agua, trabajo_realizado, comentarios, hoy, estado, razon_no_completado, piezas_en_espera, folio];
+        } else {
+            // Si es "completada", NO tocar razon_no_completado ni piezas_en_espera (preservar historial)
+            updateQuery = `UPDATE ordenes_servicio SET id_tipo_equipo=$1, id_marca=$2, modelo=$3, serie=$4, descripcion_falla=$5, volts=$6, amperes=$7, watts=$8,
+                presion_agua=$9, trabajo_realizado=$10, comentarios=$11, fecha_servicio=$12, estado=$13 WHERE id=$14`;
+            updateValues = [id_tipo_equipo, id_marca, modelo, serie, descripcion_falla, volts, amperes, watts, presion_agua, trabajo_realizado, comentarios, hoy, estado, folio];
+        }
+
+        db.query(updateQuery, updateValues, (err, result) =>{ 
             if(err){
-            console.log("hubo un error "+ err.stack);  
+            console.log("Error query:", err.message);  
         }else{
-            console.log("Listo db ordenes_servicio!");
         }
 
         // Guardar archivos (fotos/videos) en tabla ordenes_archivos
         if (archivosSubidos.length > 0) {
-            console.log(`💾 Guardando ${archivosSubidos.length} archivos en BD...`);
             archivosSubidos.forEach((archivo, index) => {
                 // Determinar tipo (foto o video)
                 const esVideo = /\.(mp4|mov|avi|webm)$/i.test(archivo.filename);
@@ -1087,91 +1447,103 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
                     [folio, tipo, rutaRelativa, archivo.originalname, index + 1],
                     (err, result) => {
                         if (err) {
-                            console.log("❌ Error al guardar archivo en BD: " + err.stack);
-                        } else {
-                            console.log(`✅ Archivo ${index + 1} guardado: ${archivo.originalname}`);
+                            console.log("Error guardar archivo:", err.message);
                         }
                     }
                 );
             });
-        } else {
-            console.log("ℹ️ No se subieron archivos");
         }
 
         if(partesUtilizadasSize===0){
-            console.log("Ninguna pieza dañanda");
-             db.query(`INSERT INTO piezas_danadas (id_orden_servicio, no_parte, cantidad, descripcion) VALUES ($1, $2, $3, $4)`,
-             [folio, null, null, null],
-             (err, result) =>{     //folio es "id" en base de datos tabla ordenes_servicio
+             db.query(`INSERT INTO piezas_danadas (id_orden_servicio, no_parte, cantidad, descripcion, marca) VALUES ($1, $2, $3, $4, $5)`,
+             [folio, null, null, null, null],
+             (err, result) =>{
                     if(err){
-                          console.log("hubo un error "+ err.stack);  
-                       }else{
-                         console.log("Listo db piezas_danadas!"); 
+                          console.log("Error insert piezas:", err.message);
                     }
                });
         }else{
-        for(let i=0; i < partesUtilizadasSize; i++){ //insertamos en base de datos todos los tipos de servicio seleccionados por el tecnico, pueden ser los 7 incluso
-            db.query(`INSERT INTO piezas_danadas (id_orden_servicio, no_parte, cantidad, descripcion) VALUES ($1, $2, $3, $4)`,
-             [folio, partesUtilizadas[i].numero, partesUtilizadas[i].repuesto, partesUtilizadas[i].descripcion],
-             (err, result) =>{     //folio es "id" en base de datos tabla ordenes_servicio
+        for(let i=0; i < partesUtilizadasSize; i++){
+            const parte = partesUtilizadas[i];
+            if (!parte || !parte.numero) continue; // Saltar si no hay número de parte
+
+            const marcaFinal = parte.marca === 'Otro' ? parte.otraMarca : (parte.marca || null);
+            const cantidadFinal = parte.repuesto || 1; // Default 1 si está vacío
+
+            db.query(`INSERT INTO piezas_danadas (id_orden_servicio, no_parte, cantidad, descripcion, marca) VALUES ($1, $2, $3, $4, $5)`,
+             [folio, parte.numero, cantidadFinal, parte.descripcion || null, marcaFinal],
+             (err, result) =>{
                     if(err){
-                          console.log("hubo un error "+ err.stack);  
-                       }else{
-                         console.log("Listo db piezas_danadas!"); 
+                          console.log("Error insert piezas:", err.message);
                     }
-               }); 
+               });
              }
-        }    
-       
+        }
+
+        // Registrar/actualizar máquina con las piezas instaladas
+        registrarMaquina(folio, serie, idCliente, id_tipo_equipo, id_marca, modelo, volts, amperes, watts, presion_agua, checkSelectedA, descripcion_falla).catch(err => {
+            console.error('Error registrando máquina (no bloquea flujo):', err);
+        });
+
         //query para tomar email de tabla clientes, telefono de tabla clientes_direccion, y datos de variables anteriores para creacion de pdf
         db.query("SELECT telefono, email FROM public.clientes s INNER JOIN cliente_direccion c ON (c.id_cliente=s.id) WHERE s.id=$1", [idCliente], (err, result) =>{
             if(err){
-                console.log("hubo un error en ultimo request Join "+ err.stack);  
+                console.log("hubo un error en ultimo request Join "+ err.stack);
             }else{
-                let numParteUsada=0;
-                let repuestoParteUsada=0;
-                let descripParteUsada=0;
-                if(partesUtilizadas===undefined || partesUtilizadas===null || partesUtilizadas.length === 0){
-                   numParteUsada=0;
-                   repuestoParteUsada=0;
-                   descripParteUsada=0;
-             }else{
-                 numParteUsada=partesUtilizadas[0].numero;
-                 repuestoParteUsada=partesUtilizadas[0].repuesto;
-                 descripParteUsada=partesUtilizadas[0].descripcion;
-             }
-             console.log("para pdf partes usadas hola3: ",numParteUsada, repuestoParteUsada, descripParteUsada);
+                // Transformar piezas al formato del PDF
+                const piezasParaPDF = (partesUtilizadas && partesUtilizadas.length > 0)
+                    ? partesUtilizadas
+                        .filter(p => p && p.numero)
+                        .map(p => ({
+                            no_parte: p.numero,
+                            cantidad: p.repuesto || 1,
+                            descripcion: p.descripcion || null,
+                            marca: p.marca === 'Otro' ? p.otraMarca : (p.marca || null)
+                        }))
+                    : [];
+
                 let telefono=result.rows[0].telefono;
                 let email=result.rows[0].email;
-                const mailOpciones=mailOptions(email);
-                console.log("enviará a este email: ", email)
 
-                // Rutas de firmas específicas de esta orden
-                const firmaTecnicoPath = path.join('public', 'uploads', 'ordenes', folio.toString(), 'firma_tecnico.png');
-                const firmaClientePath = path.join('public', 'uploads', 'ordenes', folio.toString(), 'firma_cliente.png');
+                // Rutas de firmas específicas de esta orden SEGÚN EL ESTADO
+                const sufijo = estado === 'en_seguimiento' ? '_seguimiento' : '';
+                const firmaTecnicoPath = path.join('public', 'uploads', 'ordenes', folio.toString(), `firma_tecnico${sufijo}.png`);
+                const firmaClientePath = path.join('public', 'uploads', 'ordenes', folio.toString(), `firma_cliente${sufijo}.png`);
 
-                createPDF(create_at, hoy,folio, clienteActual, telefono, email, checkSelectedA,id_tipo_equipo, id_marca, modelo, encargado, descripcion_falla, trabajo_realizado, numParteUsada,repuestoParteUsada, descripParteUsada, null, firmaTecnicoPath, firmaClientePath);
-                transportador.sendMail(mailOpciones, (error, info) => { //funciones importadas de envioEmails.js
+                createPDF(create_at, hoy,folio, clienteActual, telefono, email, checkSelectedA,id_tipo_equipo, id_marca, modelo, encargado, descripcion_falla, trabajo_realizado, piezasParaPDF, null, firmaTecnicoPath, firmaClientePath, estado, razon_no_completado, piezas_en_espera);
+                const mailOpciones=mailOptions(email, estado);
+                transportador.sendMail(mailOpciones, (error, info) => {
                     if (error) {
-                      return console.log(error);
+                      console.log("Error enviando email:", error.message);
                     }
-                    console.log('Correo enviado: ' + info.response);
-                  });        
-                res.render("fin.ejs",{ });
+                  });
+                res.redirect("/fin");
         }
         });
     }); // Cierra db.query UPDATE ordenes_servicio
     } // Cierra function actualizarOrden
 }); // Cierra app.post("/enviarOrden")
 
-app.post('/guardar-firmas', (req, res) => { //metodo post enviado desde documento public/js/signature-pad.js que contiene las imagnes de las firmas
+app.post('/guardar-firmas', (req, res) => {
             const firmaTecnico = req.body.firmaTecnico;
             const firmaCliente = req.body.firmaCliente;
-            const folio = req.body.folio; // Debe venir del frontend
+            const folio = req.body.folio;
+            const estado = req.body.estado; // Recibir estado actual
+
+            console.log('=== DEBUG GUARDAR FIRMAS ===');
+            console.log('Folio:', folio);
+            console.log('Estado recibido:', estado);
 
             if (!folio) {
                 return res.status(400).send('Folio requerido');
             }
+
+            // Determinar si es seguimiento o final
+            const esSeguimiento = estado === 'en_seguimiento';
+            const sufijo = esSeguimiento ? '_seguimiento' : '';
+
+            console.log('Es seguimiento?:', esSeguimiento);
+            console.log('Sufijo:', sufijo);
 
             // Crear directorio para la orden si no existe
             const uploadPath = path.join('public', 'uploads', 'ordenes', folio.toString());
@@ -1179,50 +1551,48 @@ app.post('/guardar-firmas', (req, res) => { //metodo post enviado desde document
                 fs.mkdirSync(uploadPath, { recursive: true });
             }
 
-            const tecnicoPath = path.join(uploadPath, 'firma_tecnico.png');
-            const clientePath = path.join(uploadPath, 'firma_cliente.png');
+            const tecnicoPath = path.join(uploadPath, `firma_tecnico${sufijo}.png`);
+            const clientePath = path.join(uploadPath, `firma_cliente${sufijo}.png`);
 
             const bufferTecnico = Buffer.from(firmaTecnico.split(',')[1], 'base64');
-            sharp(bufferTecnico)
-                .toFormat("png")
-                .toFile(tecnicoPath, (err, info) => {
-                    if (err) {
-                        console.log('Error guardando firma técnico:', err);
-                    } else {
-                        console.log('Firma técnico guardada en:', tecnicoPath);
-                    }
-                });
-
             const bufferCliente = Buffer.from(firmaCliente.split(',')[1], 'base64');
-            sharp(bufferCliente)
-                .toFormat('png')
-                .toFile(clientePath, (err, info) => {
-                    if (err) {
-                        console.error('Error guardando firma cliente:', err);
-                    } else {
-                        console.log('Firma cliente guardada en:', clientePath);
-                    }
-                });
 
-            // Guardar paths en base de datos
-            const tecnicoPathDB = path.join('uploads', 'ordenes', folio.toString(), 'firma_tecnico.png');
-            const clientePathDB = path.join('uploads', 'ordenes', folio.toString(), 'firma_cliente.png');
+            // Guardar ambas firmas de forma síncrona
+            Promise.all([
+                sharp(bufferTecnico).toFormat("png").toFile(tecnicoPath),
+                sharp(bufferCliente).toFormat('png').toFile(clientePath)
+            ])
+            .then(() => {
+                console.log('Archivos de firma guardados exitosamente');
 
-            db.query(
-                `UPDATE ordenes_servicio
-                 SET firma_tecnico_path = $1, firma_cliente_path = $2
-                 WHERE id = $3`,
-                [tecnicoPathDB, clientePathDB, folio],
-                (err) => {
-                    if (err) {
-                        console.log('Error actualizando paths de firmas:', err.stack);
-                    } else {
-                        console.log('Paths de firmas guardados en BD');
-                    }
+                // Guardar paths en base de datos según estado
+                const tecnicoPathDB = path.join('uploads', 'ordenes', folio.toString(), `firma_tecnico${sufijo}.png`);
+                const clientePathDB = path.join('uploads', 'ordenes', folio.toString(), `firma_cliente${sufijo}.png`);
+
+                let updateQuery;
+                if (esSeguimiento) {
+                    updateQuery = `UPDATE ordenes_servicio
+                                   SET firma_tecnico_seguimiento_path = $1, firma_cliente_seguimiento_path = $2
+                                   WHERE id = $3`;
+                } else {
+                    updateQuery = `UPDATE ordenes_servicio
+                                   SET firma_tecnico_path = $1, firma_cliente_path = $2
+                                   WHERE id = $3`;
                 }
-            );
 
-            res.send('OK');
+                db.query(updateQuery, [tecnicoPathDB, clientePathDB, folio], (err) => {
+                    if (err) {
+                        console.log('Error actualizar paths firmas:', err.message);
+                        return res.status(500).send('Error al guardar firmas');
+                    }
+                    console.log('Paths de firmas actualizados en BD');
+                    res.send('OK');
+                });
+            })
+            .catch((err) => {
+                console.error('Error al guardar archivos de firma:', err.message);
+                res.status(500).send('Error al guardar firmas');
+            });
         });
 
 // Regenerar PDF de una orden específica (usando snapshot inmutable)
@@ -1234,14 +1604,18 @@ app.get("/regenerar-pdf/:id", (req, res) => {
 
     const ordenId = req.params.id;
 
-    // Consultar datos completos de la orden (snapshot inmutable)
+    // Consultar datos completos de la orden (snapshot inmutable) con técnico asignado
     db.query(`
-        SELECT o.*,
+        SELECT o.id, o.create_at, o.fecha_servicio, o.estado, o.cliente_nombre, o.cliente_telefono,
+               o.cliente_email, o.descripcion_falla, o.trabajo_realizado, o.id_tipo_equipo, o.id_marca,
+               o.modelo, o.razon_no_completado, o.piezas_en_espera, o.firma_tecnico_path, o.firma_cliente_path,
                te.nombre as tipo_equipo_nombre,
-               m.nombre as marca_nombre
+               m.nombre as marca_nombre,
+               u.username as tecnico_asignado
         FROM ordenes_servicio o
         LEFT JOIN tipos_equipo te ON o.id_tipo_equipo = te.id
         LEFT JOIN marcas m ON o.id_marca = m.id
+        LEFT JOIN usuarios u ON o.id_usu_tecnico = u.id
         WHERE o.id = $1
         LIMIT 1
     `, [ordenId], (err, ordenResult) => {
@@ -1266,14 +1640,15 @@ app.get("/regenerar-pdf/:id", (req, res) => {
         `, [ordenId], (err, tiposResult) => {
             const tiposServicio = tiposResult ? tiposResult.rows.map(t => String(t.id_tipo_servicio)) : [];
 
-            // Consultar piezas
+            // Consultar piezas (solo las que tienen número de parte válido)
             db.query(`
-                SELECT no_parte, cantidad, descripcion
+                SELECT no_parte, cantidad, descripcion, marca
                 FROM piezas_danadas
                 WHERE id_orden_servicio = $1
-                LIMIT 1
+                AND no_parte IS NOT NULL
+                AND no_parte != ''
             `, [ordenId], (err, piezasResult) => {
-                const pieza = piezasResult?.rows[0] || { no_parte: 0, cantidad: 0, descripcion: 0 };
+                const piezas = piezasResult?.rows || [];
 
                 // Formatear fechas igual que en el PDF automático
                 const createAtFormatted = orden.create_at ?
@@ -1281,11 +1656,7 @@ app.get("/regenerar-pdf/:id", (req, res) => {
                 const fechaServicioFormatted = orden.fecha_servicio ?
                     new Date(orden.fecha_servicio).toISOString().split('T')[0] : '';
 
-                // Formatear modified_at si existe
-                const modifiedAtFormatted = orden.modified_at ?
-                    new Date(orden.modified_at).toLocaleString("es-MX") : null;
-
-                // Generar PDF (usa snapshot inmutable)
+                // Generar PDF (usa snapshot inmutable con técnico correcto)
                 createPDF(
                     createAtFormatted,
                     fechaServicioFormatted,
@@ -1297,15 +1668,16 @@ app.get("/regenerar-pdf/:id", (req, res) => {
                     String(orden.id_tipo_equipo || ''),
                     String(orden.id_marca || ''),
                     orden.modelo || '',
-                    req.session.user,
+                    orden.tecnico_asignado || 'N/A',
                     orden.descripcion_falla || '',
                     orden.trabajo_realizado || '',
-                    pieza.no_parte || 0,
-                    pieza.cantidad || 0,
-                    pieza.descripcion || 0,
-                    modifiedAtFormatted,
+                    piezas,
+                    null,
                     firmaTecnicoPath,
-                    firmaClientePath
+                    firmaClientePath,
+                    orden.estado || 'completada',
+                    orden.razon_no_completado || null,
+                    orden.piezas_en_espera || null
                 );
 
                 // Esperar a que el PDF se genere
@@ -1320,6 +1692,118 @@ app.get("/regenerar-pdf/:id", (req, res) => {
             });
         });
     });
+});
+
+app.get("/regenerar-pdf-seguimiento/:id", (req, res) => {
+    if (!req.session.user) {
+        req.session.error = 'No estás autenticado';
+        return res.redirect("/");
+    }
+
+    const ordenId = req.params.id;
+
+    // Consultar datos completos de la orden
+    db.query(`
+        SELECT o.id, o.create_at, o.fecha_servicio, o.estado, o.cliente_nombre, o.cliente_telefono,
+               o.cliente_email, o.descripcion_falla, o.trabajo_realizado, o.id_tipo_equipo, o.id_marca,
+               o.modelo, o.razon_no_completado, o.piezas_en_espera,
+               o.firma_tecnico_seguimiento_path, o.firma_cliente_seguimiento_path,
+               te.nombre as tipo_equipo_nombre,
+               m.nombre as marca_nombre,
+               u.username as tecnico_asignado
+        FROM ordenes_servicio o
+        LEFT JOIN tipos_equipo te ON o.id_tipo_equipo = te.id
+        LEFT JOIN marcas m ON o.id_marca = m.id
+        LEFT JOIN usuarios u ON o.id_usu_tecnico = u.id
+        WHERE o.id = $1
+        LIMIT 1
+    `, [ordenId], (err, ordenResult) => {
+        if (err || ordenResult.rows.length === 0) {
+            console.log("Error al obtener orden: " + (err?.stack || "No encontrada"));
+            return res.status(404).send("Orden no encontrada");
+        }
+
+        const orden = ordenResult.rows[0];
+
+        // Verificar que tenga datos de seguimiento
+        if (!orden.razon_no_completado && !orden.piezas_en_espera) {
+            return res.status(400).send("Esta orden no tiene historial de seguimiento");
+        }
+
+        // Construir rutas de FIRMAS DE SEGUIMIENTO (NO las finales)
+        const firmaTecnicoPath = orden.firma_tecnico_seguimiento_path ?
+            path.join('public', orden.firma_tecnico_seguimiento_path) : null;
+        const firmaClientePath = orden.firma_cliente_seguimiento_path ?
+            path.join('public', orden.firma_cliente_seguimiento_path) : null;
+
+        // Consultar tipos de servicio
+        db.query(`
+            SELECT osts.id_tipo_servicio
+            FROM ordenes_servicio_tipos_servicio osts
+            WHERE osts.id_orden_servicio = $1
+        `, [ordenId], (err, tiposResult) => {
+            const tiposServicio = tiposResult ? tiposResult.rows.map(t => String(t.id_tipo_servicio)) : [];
+
+            // Consultar piezas (solo las que tienen número de parte válido)
+            db.query(`
+                SELECT no_parte, cantidad, descripcion, marca
+                FROM piezas_danadas
+                WHERE id_orden_servicio = $1
+                AND no_parte IS NOT NULL
+                AND no_parte != ''
+            `, [ordenId], (err, piezasResult) => {
+                const piezas = piezasResult?.rows || [];
+
+                // Formatear fechas
+                const createAtFormatted = orden.create_at ?
+                    new Date(orden.create_at).toLocaleDateString("es-MX") : '';
+                const fechaServicioFormatted = orden.fecha_servicio ?
+                    new Date(orden.fecha_servicio).toLocaleDateString("es-MX") : '';
+
+                // Generar PDF FORZANDO estado 'en_seguimiento' para mostrar esos campos
+                createPDF(
+                    createAtFormatted,
+                    fechaServicioFormatted,
+                    String(orden.id),
+                    orden.cliente_nombre,
+                    orden.cliente_telefono || '',
+                    orden.cliente_email || '',
+                    tiposServicio,
+                    String(orden.id_tipo_equipo || ''),
+                    String(orden.id_marca || ''),
+                    orden.modelo || '',
+                    orden.tecnico_asignado || 'N/A',
+                    orden.descripcion_falla || '',
+                    orden.trabajo_realizado || '',
+                    piezas,
+                    null,
+                    firmaTecnicoPath,
+                    firmaClientePath,
+                    'en_seguimiento', // FORZAR estado seguimiento
+                    orden.razon_no_completado,
+                    orden.piezas_en_espera
+                );
+
+                // Esperar a que el PDF se genere
+                setTimeout(() => {
+                    res.download('REPORTE.pdf', `Orden_${ordenId}_Seguimiento_${Date.now()}.pdf`, (err) => {
+                        if (err) {
+                            console.error("Error descargando PDF:", err);
+                            res.status(500).send("Error al generar PDF");
+                        }
+                    });
+                }, 500);
+            });
+        });
+    });
+});
+
+app.get("/fin", (req, res) => {
+    if (!req.session.user) {
+        req.session.error = 'No estás autenticado';
+        return res.redirect("/");
+    }
+    res.render("fin.ejs", {});
 });
 
 app.post("/logoutFin", (req, res) => {  //boton log Out de fin.ejs para cierre de sesion y envio a http 'descargar-pdf'
@@ -1372,15 +1856,228 @@ app.get('/descargar-pdf', (req, res) => { //metodo get para descargar pdf usado 
   });
 });
 
+app.get("/menuAdmin", (req, res) => { //ruta GET para menuAdmin con stats + ultimas ordenes
+    if (!req.session.user || req.session.role !== 1) {
+        req.session.error = 'No tienes permisos';
+        return res.redirect("/");
+    }
+
+    db.query(`
+        SELECT
+            COUNT(*) FILTER (WHERE estado IN ('Abierto','en_seguimiento')) AS abiertas,
+            COUNT(*) FILTER (WHERE estado = 'completada') AS completadas,
+            COUNT(*) AS total
+        FROM ordenes_servicio
+    `, (err, statsResult) => {
+        const stats = err
+            ? { abiertas: 0, completadas: 0, total: 0 }
+            : {
+                abiertas:    parseInt(statsResult.rows[0].abiertas)    || 0,
+                completadas: parseInt(statsResult.rows[0].completadas) || 0,
+                total:       parseInt(statsResult.rows[0].total)       || 0
+              };
+        if (err) console.log("Error stats menuAdmin:", err.stack);
+
+        db.query(`
+            SELECT s.id,
+                   TO_CHAR(s.create_at, 'DD-MM-YYYY')      AS create_at,
+                   TO_CHAR(s.fecha_servicio, 'DD-MM-YYYY') AS fecha_servicio,
+                   s.estado, c.nombre
+            FROM ordenes_servicio s
+            INNER JOIN clientes c ON c.id = s.id_cliente
+            ORDER BY s.id DESC
+            LIMIT 10
+        `, (err2, recientesResult) => {
+            if (err2) console.log("Error ordenes recientes menuAdmin:", err2.stack);
+            res.render("menuAdmin.ejs", {
+                stats,
+                ordenesRecientes: err2 ? [] : recientesResult.rows
+            });
+        });
+    });
+});
+
 app.post("/inicio", (req, res) => { //boton de inicio de encabezados usuario administrador
     if (!req.session.user || req.session.role !== 1) {
         req.session.error = 'No tienes permisos';
         return res.redirect("/");
     }
-    res.render("menuAdmin.ejs");
+    res.redirect("/menuAdmin");
 });
 
-app.post("/inicioTecnico", (req, res) => { //boton de inicio de encabezados usuario tecnico
+// ── Sección Máquinas (admin only) ─────────────────────────────────────────
+// Lista de máquinas con búsqueda por serie/modelo/cliente/marca + paginación
+app.get("/maquinas", async (req, res) => {
+    if (!req.session.user || req.session.role !== 1) {
+        req.session.error = 'No tienes permisos';
+        return res.redirect("/");
+    }
+
+    try {
+        const q      = (req.query.q || '').trim();
+        const page   = Math.max(1, parseInt(req.query.page) || 1);
+        const limit  = PAGINATION_LIMIT;
+        const offset = (page - 1) * limit;
+
+        const filtro = `%${q}%`;
+        const where  = q
+            ? `WHERE m.numero_serie ILIKE $1 OR m.modelo ILIKE $1 OR c.nombre ILIKE $1 OR ma.nombre ILIKE $1`
+            : '';
+
+        const baseFrom = `
+            FROM maquinas m
+            LEFT JOIN clientes      c  ON c.id  = m.id_cliente
+            LEFT JOIN marcas        ma ON ma.id = m.id_marca
+            LEFT JOIN tipos_equipo  te ON te.id = m.id_tipo_equipo
+            LEFT JOIN ordenes_servicio uo ON uo.id = m.ultima_orden_id
+        `;
+
+        const countParams = q ? [filtro] : [];
+        const countResult = await db.query(`SELECT COUNT(*) AS total ${baseFrom} ${where}`, countParams);
+        const totalRegistros = parseInt(countResult.rows[0].total) || 0;
+        const totalPages     = Math.max(1, Math.ceil(totalRegistros / limit));
+
+        const listParams = q ? [filtro, limit, offset] : [limit, offset];
+        const limitClause = q ? 'LIMIT $2 OFFSET $3' : 'LIMIT $1 OFFSET $2';
+
+        const listResult = await db.query(`
+            SELECT
+                m.id, m.numero_serie, m.modelo,
+                m.total_servicios, m.total_reparaciones, m.total_mantenimientos, m.total_diagnosticos,
+                ma.nombre AS marca_nombre,
+                te.nombre AS tipo_equipo_nombre,
+                c.nombre  AS cliente_nombre,
+                TO_CHAR(uo.fecha_servicio, 'DD-MM-YYYY') AS ultima_fecha_servicio,
+                m.ultima_orden_id
+            ${baseFrom}
+            ${where}
+            ORDER BY m.fecha_ultima_actualizacion DESC NULLS LAST
+            ${limitClause}
+        `, listParams);
+
+        res.render("maquinas.ejs", {
+            maquinas: listResult.rows,
+            q,
+            currentPage: page,
+            totalPages,
+            queryParams: q ? `q=${encodeURIComponent(q)}&` : '',
+            pageParam: 'page',
+            totalRegistros
+        });
+    } catch (err) {
+        console.log("Error /maquinas:", err.stack);
+        res.status(500).send("Error al cargar máquinas");
+    }
+});
+
+// Detalle de una máquina con historial completo de órdenes + fotos/videos/firmas
+app.get("/maquina/:id", async (req, res) => {
+    if (!req.session.user || req.session.role !== 1) {
+        req.session.error = 'No tienes permisos';
+        return res.redirect("/");
+    }
+
+    try {
+        const maquinaId = parseInt(req.params.id);
+        if (!maquinaId) return res.redirect("/maquinas");
+
+        const maqResult = await db.query(`
+            SELECT m.*,
+                   TO_CHAR(m.fecha_primer_registro, 'DD-MM-YYYY')       AS fecha_primer_registro_fmt,
+                   TO_CHAR(m.fecha_ultima_actualizacion, 'DD-MM-YYYY')  AS fecha_ultima_actualizacion_fmt,
+                   c.nombre AS cliente_nombre,
+                   c.email  AS cliente_email,
+                   c.rfc    AS cliente_rfc,
+                   ma.nombre AS marca_nombre,
+                   te.nombre AS tipo_equipo_nombre
+            FROM maquinas m
+            LEFT JOIN clientes     c  ON c.id  = m.id_cliente
+            LEFT JOIN marcas       ma ON ma.id = m.id_marca
+            LEFT JOIN tipos_equipo te ON te.id = m.id_tipo_equipo
+            WHERE m.id = $1
+        `, [maquinaId]);
+
+        if (maqResult.rows.length === 0) return res.redirect("/maquinas");
+        const maquina = maqResult.rows[0];
+
+        // Órdenes que pertenecen a esta máquina:
+        //  - serie debe coincidir
+        //  - si la máquina tiene marca/modelo, las órdenes deben coincidir (o tener NULL = orden incompleta)
+        //  - si la máquina aún no tiene marca/modelo, traer todas las órdenes con esa serie
+        const ordenesResult = await db.query(`
+            SELECT o.id, o.estado,
+                   TO_CHAR(o.create_at, 'DD-MM-YYYY')      AS create_at,
+                   TO_CHAR(o.fecha_servicio, 'DD-MM-YYYY') AS fecha_servicio,
+                   o.descripcion_falla, o.trabajo_realizado, o.comentarios,
+                   COALESCE(NULLIF(TRIM(CONCAT_WS(' ', u.firstname, u.lastname)), ''), u.username) AS tecnico_nombre
+            FROM ordenes_servicio o
+            LEFT JOIN usuarios u ON u.id = o.id_usu_tecnico
+            WHERE UPPER(o.serie) = $1
+              AND ($2::int  IS NULL OR o.id_marca IS NULL OR o.id_marca = $2)
+              AND ($3::text IS NULL OR o.modelo   IS NULL OR UPPER(o.modelo) = $3)
+            ORDER BY o.id DESC
+        `, [maquina.numero_serie, maquina.id_marca, maquina.modelo]);
+
+        const ordenes  = ordenesResult.rows;
+        const ordenIds = ordenes.map(o => o.id);
+
+        const archivosPorOrden       = {};
+        const tiposServicioPorOrden  = {};
+        const piezasPorOrden         = {};
+
+        if (ordenIds.length > 0) {
+            const [archivosRes, tiposRes, piezasRes] = await Promise.all([
+                db.query(
+                    `SELECT id_orden_servicio, tipo, ruta, nombre_original
+                     FROM ordenes_archivos
+                     WHERE id_orden_servicio = ANY($1::int[])
+                     ORDER BY orden ASC`,
+                    [ordenIds]
+                ),
+                db.query(
+                    `SELECT osts.id_orden_servicio, ts.nombre
+                     FROM ordenes_servicio_tipos_servicio osts
+                     JOIN tipos_servicio ts ON osts.id_tipo_servicio = ts.id
+                     WHERE osts.id_orden_servicio = ANY($1::int[])`,
+                    [ordenIds]
+                ),
+                db.query(
+                    `SELECT id_orden_servicio, no_parte, cantidad, descripcion, marca
+                     FROM piezas_danadas
+                     WHERE id_orden_servicio = ANY($1::int[])`,
+                    [ordenIds]
+                )
+            ]);
+
+            for (const a of archivosRes.rows) {
+                if (!archivosPorOrden[a.id_orden_servicio]) {
+                    archivosPorOrden[a.id_orden_servicio] = { fotos: [], videos: [] };
+                }
+                if (a.tipo === 'foto')       archivosPorOrden[a.id_orden_servicio].fotos.push(a);
+                else if (a.tipo === 'video') archivosPorOrden[a.id_orden_servicio].videos.push(a);
+            }
+            for (const t of tiposRes.rows) {
+                (tiposServicioPorOrden[t.id_orden_servicio] ||= []).push(t.nombre);
+            }
+            for (const p of piezasRes.rows) {
+                (piezasPorOrden[p.id_orden_servicio] ||= []).push(p);
+            }
+        }
+
+        res.render("maquinaDetalle.ejs", {
+            maquina,
+            ordenes,
+            archivosPorOrden,
+            tiposServicioPorOrden,
+            piezasPorOrden
+        });
+    } catch (err) {
+        console.log("Error /maquina/:id:", err.stack);
+        res.redirect("/maquinas");
+    }
+});
+
+app.get("/historialPendientesTecnico", (req, res) => { //ruta GET para historial técnico
     if (!req.session.user || req.session.role !== 2) {
         req.session.error = 'No tienes permisos';
         return res.redirect("/");
@@ -1388,40 +2085,86 @@ app.post("/inicioTecnico", (req, res) => { //boton de inicio de encabezados usua
     const usuario = req.session.user;
     const userId = req.session.userId;
 
-    // Órdenes abiertas asignadas al técnico
-    db.query(`SELECT s.id, TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at, estado, nombre
-        FROM ordenes_servicio s
-        INNER JOIN clientes c ON c.id=s.id_cliente
-        WHERE s.estado='Abierto' AND s.id_usu_tecnico=$1
-        ORDER BY s.id DESC`, [userId], (err, abiertas) =>{
+    // Paginación independiente para cada tabla
+    const pageAbiertas = parseInt(req.query.pageAbiertas) || 1;
+    const pageCompletadas = parseInt(req.query.pageCompletadas) || 1;
+    const limit = PAGINATION_LIMIT;
+    const offsetAbiertas = (pageAbiertas - 1) * limit;
+    const offsetCompletadas = (pageCompletadas - 1) * limit;
+
+    // Contar órdenes abiertas
+    db.query(`SELECT COUNT(*) FROM ordenes_servicio WHERE estado IN ('Abierto', 'en_seguimiento') AND id_usu_tecnico=$1`, [userId], (err, countAbiertas) => {
         if(err){
-            console.log("Error órdenes abiertas: " + err.stack);
+            console.log("Error count abiertas: " + err.stack);
             return res.redirect("/");
         }
-        // Órdenes completadas del técnico
-        db.query(`SELECT s.id, TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at,
-            TO_CHAR(s.fecha_servicio, 'DD-MM-YYYY') AS fecha_servicio, estado, nombre
+        const totalAbiertas = parseInt(countAbiertas.rows[0].count);
+        const totalPagesAbiertas = Math.ceil(totalAbiertas / limit);
+
+        // Obtener órdenes abiertas paginadas
+        db.query(`SELECT s.id, TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at, estado, nombre
             FROM ordenes_servicio s
             INNER JOIN clientes c ON c.id=s.id_cliente
-            WHERE s.estado='completada' AND s.id_usu_tecnico=$1
-            ORDER BY s.id DESC`, [userId], (err, completadas) =>{
+            WHERE s.estado IN ('Abierto', 'en_seguimiento') AND s.id_usu_tecnico=$1
+            ORDER BY s.id DESC LIMIT $2 OFFSET $3`, [userId, limit, offsetAbiertas], (err, abiertas) =>{
             if(err){
-                console.log("Error órdenes completadas: " + err.stack);
+                console.log("Error órdenes abiertas: " + err.stack);
                 return res.redirect("/");
             }
-            res.render("historialPendientes.ejs", {
-                usuario: usuario,
-                historialAbiertas: abiertas.rows,
-                historialCompletadas: completadas.rows,
-                totalAbiertas: abiertas.rows.length,
-                totalCompletadas: completadas.rows.length
+
+            // Contar órdenes completadas
+            db.query(`SELECT COUNT(*) FROM ordenes_servicio WHERE estado='completada' AND id_usu_tecnico=$1`, [userId], (err, countCompletadas) => {
+                if(err){
+                    console.log("Error count completadas: " + err.stack);
+                    return res.redirect("/");
+                }
+                const totalCompletadas = parseInt(countCompletadas.rows[0].count);
+                const totalPagesCompletadas = Math.ceil(totalCompletadas / limit);
+
+                // Obtener órdenes completadas paginadas
+                db.query(`SELECT s.id, TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at,
+                    TO_CHAR(s.fecha_servicio, 'DD-MM-YYYY') AS fecha_servicio, estado, nombre
+                    FROM ordenes_servicio s
+                    INNER JOIN clientes c ON c.id=s.id_cliente
+                    WHERE s.estado='completada' AND s.id_usu_tecnico=$1
+                    ORDER BY s.id DESC LIMIT $2 OFFSET $3`, [userId, limit, offsetCompletadas], (err, completadas) =>{
+                    if(err){
+                        console.log("Error órdenes completadas: " + err.stack);
+                        return res.redirect("/");
+                    }
+                    res.render("historialPendientes.ejs", {
+                        usuario: usuario,
+                        historialAbiertas: abiertas.rows,
+                        historialCompletadas: completadas.rows,
+                        totalAbiertas: totalAbiertas,
+                        totalCompletadas: totalCompletadas,
+                        currentPageAbiertas: pageAbiertas,
+                        totalPagesAbiertas: totalPagesAbiertas,
+                        currentPageCompletadas: pageCompletadas,
+                        totalPagesCompletadas: totalPagesCompletadas
+                    });
+                });
             });
         });
     });
 });
 
+app.post("/inicioTecnico", (req, res) => { //boton de inicio de encabezados usuario tecnico
+    if (!req.session.user || req.session.role !== 2) {
+        req.session.error = 'No tienes permisos';
+        return res.redirect("/");
+    }
+    res.redirect("/historialPendientesTecnico");
+});
 
 
-app.listen(port, ()=>{ //inicio de servidor para comenzar a escuchar en puerto 3000
-    console.log(`Conectado a servidor ${port}`);
+
+app.listen(port, '0.0.0.0', ()=>{ //inicio de servidor para comenzar a escuchar en puerto 3000 en todas las interfaces de red
+    console.log(`Servidor corriendo en:`);
+    console.log(`  - Local:   http://localhost:${port}`);
+    console.log(`  - Red:     http://<TU_IP_LOCAL>:${port}`);
+    console.log(`\nPara acceder desde tu celular:`);
+    console.log(`1. Conecta tu celular a la misma red WiFi`);
+    console.log(`2. Obtén tu IP con: ipconfig (Windows) o ifconfig (Mac/Linux)`);
+    console.log(`3. Abre en tu celular: http://<TU_IP>:${port}`);
 });

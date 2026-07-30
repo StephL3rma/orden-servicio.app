@@ -1,0 +1,432 @@
+<%-include("./partials/header.ejs", { mostrarBoton3: true }) %>
+
+<style>
+  .back-link {
+    display: inline-flex; align-items: center; gap: 6px;
+    color: #035277; text-decoration: none;
+    font-size: 0.88rem; font-weight: 600;
+    margin-bottom: 14px;
+  }
+  .back-link:hover { text-decoration: underline; }
+
+  .summary-header {
+    background: white;
+    border-radius: 14px;
+    padding: 18px 22px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+    margin-bottom: 14px;
+  }
+  .summary-folio {
+    font-size: 1.5rem; font-weight: 700; color: #035277;
+    margin: 0 0 4px;
+  }
+  .summary-cliente {
+    font-size: 1rem; color: #1a2332;
+    margin: 0 0 12px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .summary-cliente i { color: #6b7280; }
+  .summary-meta {
+    display: flex; flex-wrap: wrap; gap: 8px;
+  }
+  .meta-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: #f1f5f9; color: #475569;
+    padding: 4px 12px; border-radius: 20px;
+    font-size: 0.8rem; font-weight: 500;
+  }
+  .summary-status {
+    display: inline-block; padding: 3px 12px;
+    border-radius: 20px; font-size: 0.78rem; font-weight: 600;
+  }
+  .summary-status.completada  { background: #dcfce7; color: #166534; }
+  .summary-status.seguimiento { background: #fee2e2; color: #991b1b; }
+  .summary-status.abierto     { background: #fef3c7; color: #92400e; }
+
+  .summary-card {
+    background: white;
+    border-radius: 12px;
+    padding: 16px 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    margin-bottom: 14px;
+  }
+  .summary-card h3 {
+    font-size: 0.92rem; font-weight: 700; color: #1a2332;
+    margin: 0 0 12px;
+    border-bottom: 1px solid #f0f0f0;
+    padding-bottom: 10px;
+  }
+  .field-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .field-item .field-label {
+    display: block;
+    font-size: 0.7rem; font-weight: 600;
+    color: #9ca3af;
+    text-transform: uppercase; letter-spacing: 0.06em;
+    margin-bottom: 3px;
+  }
+  .field-item .field-value {
+    font-size: 0.92rem; color: #1a2332; font-weight: 500;
+  }
+  .field-block { margin-bottom: 12px; }
+  .field-block:last-child { margin-bottom: 0; }
+  .field-block .field-label {
+    display: block;
+    font-size: 0.7rem; font-weight: 600;
+    color: #9ca3af;
+    text-transform: uppercase; letter-spacing: 0.06em;
+    margin-bottom: 4px;
+  }
+  .field-block .field-value {
+    font-size: 0.9rem; color: #1a2332;
+    white-space: pre-wrap; word-wrap: break-word;
+  }
+
+  .tipos-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tipo-chip {
+    display: inline-block;
+    background: #e0f2fe; color: #0369a1;
+    padding: 3px 10px; border-radius: 20px;
+    font-size: 0.78rem; font-weight: 600;
+  }
+
+  .piezas-tbl { width: 100%; border-collapse: collapse; }
+  .piezas-tbl th {
+    background: #f8fafc; color: #6b7280;
+    font-size: 0.7rem; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.04em;
+    text-align: left; padding: 8px 10px;
+  }
+  .piezas-tbl td {
+    padding: 8px 10px; font-size: 0.86rem;
+    border-top: 1px solid #f0f0f0;
+  }
+
+  /* Galería de fotos (estilo igual a la vista admin) */
+  .foto-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+  }
+  .foto-thumbnail {
+    width: 100%;
+    height: 200px;
+    object-fit: cover;
+    cursor: pointer;
+    border-radius: 8px;
+    border: 1px solid #e5e7eb;
+    transition: transform 0.2s;
+  }
+  .foto-thumbnail:hover { transform: scale(1.04); }
+  .foto-card-name {
+    font-size: 0.75rem; color: #6b7280;
+    margin-top: 4px; text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* Video con tamaño contenido */
+  .video-block {
+    margin-bottom: 14px;
+  }
+  .video-block h6 {
+    font-size: 0.88rem; color: #1a2332;
+    margin: 0 0 6px;
+  }
+  .video-container {
+    max-width: 100%; margin: 0 auto;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .video-container video {
+    width: 100%;
+    max-height: 360px;
+    object-fit: contain;
+    background: #000;
+    display: block;
+  }
+
+  .firmas-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 600px) { .firmas-grid { grid-template-columns: 1fr 1fr; } }
+  .firma-box {
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 10px; text-align: center;
+    background: #fafafa;
+  }
+  .firma-box img { max-width: 100%; max-height: 110px; }
+  .firma-box .firma-label {
+    font-size: 0.72rem; color: #6b7280;
+    text-transform: uppercase; letter-spacing: 0.05em;
+    margin-top: 6px; font-weight: 600;
+  }
+
+  .pdf-action {
+    background: linear-gradient(135deg, #035277 0%, #0a7ea4 100%);
+    color: white;
+    border: none;
+    width: 100%;
+    padding: 14px;
+    border-radius: 10px;
+    font-size: 0.95rem; font-weight: 600;
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    text-decoration: none;
+    margin-top: 6px;
+  }
+  .pdf-action:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(3,82,119,0.3); color: white; }
+
+  .info-banner {
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    border-left: 4px solid #0ea5e9;
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: #075985;
+    font-size: 0.85rem;
+    margin-bottom: 14px;
+    display: flex; align-items: center; gap: 8px;
+  }
+</style>
+
+<a class="back-link" href="/historialPendientesTecnico"><i class="bi bi-arrow-left"></i> Volver al historial</a>
+
+<div class="info-banner">
+  <i class="bi bi-info-circle-fill"></i>
+  Esta orden ya se cerró. Solo puedes consultarla.
+</div>
+
+<!-- Header -->
+<div class="summary-header">
+  <h1 class="summary-folio">#<%= orden.folio %></h1>
+  <p class="summary-cliente"><i class="bi bi-person"></i> <%= orden.cliente_nombre || '—' %></p>
+  <div class="summary-meta">
+    <% if (orden.estado === 'completada') { %>
+      <span class="summary-status completada"><i class="bi bi-check-circle"></i> Completada</span>
+    <% } else if (orden.estado === 'en_seguimiento') { %>
+      <span class="summary-status seguimiento"><i class="bi bi-exclamation-triangle"></i> En seguimiento</span>
+    <% } else { %>
+      <span class="summary-status abierto"><i class="bi bi-hourglass-split"></i> Abierto</span>
+    <% } %>
+    <span class="meta-pill"><i class="bi bi-calendar3"></i> Apertura: <%= orden.fecha_creacion %></span>
+    <% if (orden.fecha_servicio) { %>
+      <span class="meta-pill"><i class="bi bi-calendar-check"></i> Cierre: <%= orden.fecha_servicio %></span>
+    <% } %>
+  </div>
+</div>
+
+<!-- Tipos de servicio -->
+<% if (tiposServicio && tiposServicio.length > 0) { %>
+  <div class="summary-card">
+    <h3>Tipos de servicio</h3>
+    <div class="tipos-row">
+      <% tiposServicio.forEach(t => { %>
+        <span class="tipo-chip"><%= t.tipo_servicio %></span>
+      <% }); %>
+    </div>
+  </div>
+<% } %>
+
+<!-- Equipo -->
+<div class="summary-card">
+  <h3>Equipo</h3>
+  <div class="field-grid">
+    <div class="field-item">
+      <span class="field-label">Tipo</span>
+      <span class="field-value"><%= orden.nombre_tipo_equipo || '—' %></span>
+    </div>
+    <div class="field-item">
+      <span class="field-label">Marca</span>
+      <span class="field-value"><%= orden.nombre_marca || '—' %></span>
+    </div>
+    <div class="field-item">
+      <span class="field-label">Modelo</span>
+      <span class="field-value"><%= orden.modelo || '—' %></span>
+    </div>
+    <div class="field-item">
+      <span class="field-label">Núm. de serie</span>
+      <span class="field-value" style="font-family:'Consolas',monospace;"><%= orden.serie || '—' %></span>
+    </div>
+    <div class="field-item">
+      <span class="field-label">Voltaje</span>
+      <span class="field-value"><%= orden.volts || '—' %></span>
+    </div>
+    <div class="field-item">
+      <span class="field-label">Amperaje</span>
+      <span class="field-value"><%= orden.amperes || '—' %></span>
+    </div>
+    <div class="field-item">
+      <span class="field-label">Watts</span>
+      <span class="field-value"><%= orden.watts || '—' %></span>
+    </div>
+    <div class="field-item">
+      <span class="field-label">Presión</span>
+      <span class="field-value"><%= orden.presion_agua || '—' %></span>
+    </div>
+  </div>
+</div>
+
+<!-- Falla y trabajo -->
+<div class="summary-card">
+  <h3>Servicio realizado</h3>
+  <div class="field-block">
+    <span class="field-label">Falla reportada</span>
+    <span class="field-value"><%= orden.descripcion_falla || '—' %></span>
+  </div>
+  <div class="field-block">
+    <span class="field-label">Trabajo realizado</span>
+    <span class="field-value"><%= orden.trabajo_realizado || '—' %></span>
+  </div>
+  <% if (orden.comentarios) { %>
+    <div class="field-block">
+      <span class="field-label">Comentarios</span>
+      <span class="field-value"><%= orden.comentarios %></span>
+    </div>
+  <% } %>
+</div>
+
+<!-- Si está en seguimiento -->
+<% if (orden.estado === 'en_seguimiento' && (orden.razon_no_completado || orden.piezas_en_espera)) { %>
+  <div class="summary-card">
+    <h3>Información de seguimiento</h3>
+    <% if (orden.razon_no_completado) { %>
+      <div class="field-block">
+        <span class="field-label">Razón por la que no se completó</span>
+        <span class="field-value"><%= orden.razon_no_completado %></span>
+      </div>
+    <% } %>
+    <% if (orden.piezas_en_espera) { %>
+      <div class="field-block">
+        <span class="field-label">Piezas en espera</span>
+        <span class="field-value"><%= orden.piezas_en_espera %></span>
+      </div>
+    <% } %>
+  </div>
+<% } %>
+
+<!-- Piezas / refacciones usadas -->
+<% if (piezas && piezas.length > 0 && piezas[0].no_parte) { %>
+  <div class="summary-card">
+    <h3>Refacciones usadas</h3>
+    <table class="piezas-tbl">
+      <thead>
+        <tr>
+          <th>No. parte</th>
+          <th>Cant.</th>
+          <th>Descripción</th>
+          <th>Marca</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% piezas.forEach(p => { %>
+          <tr>
+            <td><%= p.no_parte || '—' %></td>
+            <td><%= p.cantidad || '—' %></td>
+            <td><%= p.descripcion || '—' %></td>
+            <td><%= p.marca || '—' %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  </div>
+<% } %>
+
+<!-- Fotos -->
+<% if (fotos && fotos.length > 0) { %>
+  <div class="summary-card">
+    <h3>Fotos (<%= fotos.length %>)</h3>
+    <div class="foto-grid">
+      <% fotos.forEach((f, index) => {
+           const fname = f.ruta.split(/[\/\\]/).pop();
+           const url = '/archivos/' + orden.folio + '/' + fname;
+      %>
+        <div>
+          <img
+            src="<%= url %>"
+            alt="<%= f.nombre_original %>"
+            class="foto-thumbnail"
+            data-bs-toggle="modal"
+            data-bs-target="#modalFoto<%= index %>"
+            loading="lazy"
+          >
+          <div class="foto-card-name"><%= f.nombre_original %></div>
+
+          <!-- Modal para ver foto en grande -->
+          <div class="modal fade" id="modalFoto<%= index %>" tabindex="-1">
+            <div class="modal-dialog modal-lg modal-dialog-centered">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h5 class="modal-title"><%= f.nombre_original %></h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center">
+                  <img src="<%= url %>" class="img-fluid" alt="<%= f.nombre_original %>">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      <% }); %>
+    </div>
+  </div>
+<% } %>
+
+<!-- Videos -->
+<% if (videos && videos.length > 0) { %>
+  <div class="summary-card">
+    <h3>Videos (<%= videos.length %>)</h3>
+    <% videos.forEach(v => {
+         const fname = v.ruta.split(/[\/\\]/).pop();
+         const url = '/archivos/' + orden.folio + '/' + fname;
+    %>
+      <div class="video-block">
+        <h6><%= v.nombre_original %></h6>
+        <div class="video-container">
+          <video controls preload="metadata">
+            <source src="<%= url %>" type="video/mp4">
+            Tu navegador no soporta el elemento de video.
+          </video>
+        </div>
+      </div>
+    <% }); %>
+  </div>
+<% } %>
+
+<!-- Firmas -->
+<% if (orden.estado === 'completada' || orden.estado === 'en_seguimiento') {
+     const sufijo = orden.estado === 'en_seguimiento' ? '_seguimiento' : '';
+%>
+  <div class="summary-card">
+    <h3>Firmas</h3>
+    <div class="firmas-grid">
+      <div class="firma-box">
+        <img src="/archivos/<%= orden.folio %>/firma_tecnico<%= sufijo %>.png"
+             onerror="this.style.display='none';this.nextElementSibling.textContent='Sin firma registrada';">
+        <div class="firma-label">Técnico</div>
+      </div>
+      <div class="firma-box">
+        <img src="/archivos/<%= orden.folio %>/firma_cliente<%= sufijo %>.png"
+             onerror="this.style.display='none';this.nextElementSibling.textContent='Sin firma registrada';">
+        <div class="firma-label">Cliente</div>
+      </div>
+    </div>
+  </div>
+<% } %>
+
+<!-- Acciones de descarga / impresión -->
+<% if (orden.estado === 'Abierto' || orden.estado === 'en_seguimiento') { %>
+  <a class="pdf-action" href="/imprimir-orden/<%= orden.folio %>" target="_blank" style="background: white; color: #035277; border: 1.5px solid #035277; margin-bottom: 8px;">
+    <i class="bi bi-printer"></i> Imprimir orden
+  </a>
+<% } %>
+
+<a class="pdf-action" href="/regenerar-pdf/<%= orden.folio %>">
+  <i class="bi bi-file-earmark-pdf"></i> Descargar PDF de la orden
+</a>
+
+      </main>
+
+<%-include("./partials/footer.ejs") %>
