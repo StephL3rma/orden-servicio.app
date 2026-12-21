@@ -113,8 +113,15 @@ app.get('/archivos/:folio/:filename', (req, res) => {
         return res.status(401).send('No autorizado - Debe iniciar sesión');
     }
 
+    // El folio tiene que ser un numero y el nombre un archivo suelto. Sin esto,
+    // un '..%2f..%2f..' en la URL permite leer cualquier archivo del servidor,
+    // incluido config.env.production con las credenciales.
     const folio = req.params.folio;
-    const filename = req.params.filename;
+    const filename = path.basename(req.params.filename);
+    if (!/^[0-9]+$/.test(folio)) {
+        return res.status(400).send('Folio invalido');
+    }
+
     const filePath = path.join(__dirname, 'public', 'uploads', 'ordenes', folio, filename);
 
     if (!fs.existsSync(filePath)) {
