@@ -10,6 +10,7 @@ yarn-error.log*
 config.env
 config.env.local
 config.env.production
+config.env.pruebas
 .env
 
 # Archivos de sistema (macOS, Windows)

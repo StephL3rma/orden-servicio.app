@@ -1,0 +1,52 @@
+# Entorno de pruebas local. No toca el VPS: base propia, puertos propios y un
+# buzon falso que atrapa los correos en lugar de enviarlos a los clientes.
+#
+#   levantar:  docker compose -f docker-compose.pruebas.yml up -d --build
+#   apagar:    docker compose -f docker-compose.pruebas.yml down -v
+#
+# App en http://localhost:3001 y los correos en http://localhost:8025
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: pruebas-postgres
+    environment:
+      POSTGRES_USER: orden_user
+      POSTGRES_PASSWORD: pruebas_local
+      POSTGRES_DB: ordenservicio_db
+    ports:
+      - "5435:5432"
+    volumes:
+      - pruebas-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orden_user -d ordenservicio_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Servidor de correo de mentiras: recibe todo y no entrega nada.
+  correo:
+    image: axllent/mailpit
+    container_name: pruebas-correo
+    ports:
+      - "8025:8025"
+
+  app:
+    build: .
+    container_name: pruebas-app
+    # NO es 'production': asi la app nunca lee config.env.production
+    environment:
+      - NODE_ENV=pruebas
+    env_file:
+      - ./config.env.pruebas
+    ports:
+      - "3001:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - pruebas-uploads:/app/public/uploads
+
+volumes:
+  pruebas-postgres-data:
+  pruebas-uploads:
