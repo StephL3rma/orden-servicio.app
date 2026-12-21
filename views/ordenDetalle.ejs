@@ -92,6 +92,19 @@
                             </button>
                         </form>
                         <% } %>
+
+                        <!-- Editar y eliminar solo mientras el técnico no haya trabajado la orden -->
+                        <% if (userRole === 1 && !orden.intervenida_por_tecnico) { %>
+                        <a class="btn btn-outline-success btn-sm" href="/orden/<%= orden.folio %>/editar">
+                            <i class="bi bi-pencil"></i> Editar
+                        </a>
+                        <form action="/orden/<%= orden.folio %>/eliminar" method="POST" style="display: inline;"
+                              onsubmit="return confirm('¿Eliminar la orden #<%= orden.folio %>? Esta acción no se puede deshacer.');">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                <i class="bi bi-trash"></i> Eliminar
+                            </button>
+                        </form>
+                        <% } %>
                     </div>
                 </div>
             </div>

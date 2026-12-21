@@ -34,7 +34,7 @@ const mailOptionsText= process.env.emailText;
 
 
 //Programando funcion mailOptions para contenido de email así como emisor y receptor
-function mailOptions(e, estado = 'completada'){ //funcion mailOptions donde "e" es valor email de cliente y "estado" es el estado de la orden
+function mailOptions(e, estado = 'completada', rutaPDF = './REPORTE.pdf', folio = ''){ //funcion mailOptions donde "e" es valor email de cliente, "estado" es el estado de la orden y "rutaPDF" el archivo a adjuntar
 let subject = mailOptionsSubject; // Asunto por defecto
 let text = mailOptionsText; // Texto por defecto
 
@@ -54,8 +54,8 @@ let mailOptions = {
     text: text,
     attachments: [
       {
-        filename: 'REPORTE.pdf',
-        path: './REPORTE.pdf'
+        filename: folio ? `Orden_${folio}.pdf` : 'REPORTE.pdf',
+        path: rutaPDF
       }
     ]
   };

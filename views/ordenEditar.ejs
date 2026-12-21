@@ -1,0 +1,216 @@
+<%-include('./partials/header.ejs', { mostrarBoton3: false }) %>
+
+<style>
+  .page-title { font-size: 1.4rem; font-weight: 700; color: #1a2332; margin: 0 0 4px; }
+  .page-subtitle { color: #6b7280; font-size: 0.9rem; margin-bottom: 22px; }
+
+  .form-card {
+    background: white;
+    border-radius: 12px;
+    padding: 22px 26px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+    margin-bottom: 16px;
+  }
+  .form-card-header {
+    border-bottom: 1px solid #f0f0f0;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+  }
+  .form-card-title { font-size: 0.98rem; font-weight: 700; color: #1a2332; margin: 0; }
+  .form-card-hint { color: #6b7280; font-size: 0.82rem; margin: 4px 0 0; }
+
+  .form-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #374151;
+    margin-bottom: 4px;
+  }
+  .form-control, .form-select {
+    font-size: 0.92rem;
+    padding: 9px 12px;
+    border: 1.5px solid #e5e7eb;
+    border-radius: 8px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .form-control:focus, .form-select:focus {
+    border-color: #035277;
+    box-shadow: 0 0 0 3px rgba(3, 82, 119, 0.1);
+    outline: none;
+  }
+
+  .tipo-servicio-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 8px;
+  }
+  .tipo-servicio-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    background: #f8fafc;
+    border: 1.5px solid #e5e7eb;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.88rem;
+    color: #374151;
+    transition: all 0.12s;
+    user-select: none;
+  }
+  .tipo-servicio-item:hover { background: #f0f4f8; border-color: #cbd5e0; }
+  .tipo-servicio-item input[type="checkbox"] { margin: 0; cursor: pointer; }
+  .tipo-servicio-item:has(input:checked) {
+    background: #f0f9ff;
+    border-color: #035277;
+    color: #035277;
+    font-weight: 600;
+  }
+
+  .form-actions { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .btn-primary-action {
+    flex: 1;
+    background: linear-gradient(135deg, #035277 0%, #0a7ea4 100%);
+    border: none;
+    color: white;
+    padding: 12px 28px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .btn-primary-action:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(3,82,119,0.3); }
+  .btn-cancelar-action {
+    background: white;
+    border: 1.5px solid #e5e7eb;
+    color: #374151;
+    padding: 12px 28px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-cancelar-action:hover { background: #f8fafc; }
+</style>
+
+<div class="container" style="max-width: 960px;">
+  <h2 class="page-title">Editar orden #<%= orden.id %></h2>
+  <p class="page-subtitle">
+    Solo se puede editar mientras el técnico no haya empezado a trabajarla.
+  </p>
+
+  <form action="/orden/<%= orden.id %>/editar" method="post">
+
+    <div class="form-card">
+      <div class="form-card-header">
+        <h3 class="form-card-title">Datos del cliente</h3>
+        <p class="form-card-hint">Estos datos quedan guardados en la orden y no cambian aunque el cliente se actualice después.</p>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label">Nombre del cliente</label>
+          <input type="text" class="form-control" name="nombreCliente" value="<%= orden.cliente_nombre || '' %>" required>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Correo</label>
+          <input type="email" class="form-control" name="correo" value="<%= orden.cliente_email || '' %>">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">RFC</label>
+          <input type="text" class="form-control" name="rfc" value="<%= orden.cliente_rfc || '' %>">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Teléfono</label>
+          <input type="text" class="form-control" name="telefono" value="<%= orden.cliente_telefono || '' %>">
+        </div>
+      </div>
+    </div>
+
+    <div class="form-card">
+      <div class="form-card-header">
+        <h3 class="form-card-title">Técnico asignado</h3>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <select class="form-select" name="tecnicoAsignado" required>
+            <option value="">Seleccionar técnico</option>
+            <% tecnicos.forEach(tecnico => { %>
+              <option value="<%= tecnico.id %>" <%= orden.id_usu_tecnico == tecnico.id ? 'selected' : '' %>><%= tecnico.username %></option>
+            <% }); %>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-card">
+      <div class="form-card-header">
+        <h3 class="form-card-title">Información técnica del equipo</h3>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="form-label" style="margin-bottom:8px;">Tipo de servicio</label>
+          <div class="tipo-servicio-grid">
+            <% const catalogoTipos = [
+                 ['1','Recolección'], ['2','Diagnóstico'], ['3','Mantenimiento'],
+                 ['4','Puesta en marcha'], ['5','Reparación'], ['6','Instalación'], ['7','Otro']
+               ]; %>
+            <% catalogoTipos.forEach(([valor, etiqueta]) => { %>
+              <label class="tipo-servicio-item">
+                <input type="checkbox" name="checkBox[]" value="<%= valor %>" <%= tiposSeleccionados.includes(valor) ? 'checked' : '' %>>
+                <%= etiqueta %>
+              </label>
+            <% }); %>
+          </div>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">Tipo de equipo</label>
+          <select class="form-select" name="tipo">
+            <option value="">Selecciona una opción</option>
+            <option value="1" <%= orden.id_tipo_equipo == 1 ? 'selected' : '' %>>Centro de Lavado</option>
+            <option value="2" <%= orden.id_tipo_equipo == 2 ? 'selected' : '' %>>Centro de Secado</option>
+            <option value="3" <%= orden.id_tipo_equipo == 3 ? 'selected' : '' %>>Lavadora</option>
+            <option value="4" <%= orden.id_tipo_equipo == 4 ? 'selected' : '' %>>Secadora</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Marca</label>
+          <select class="form-select" name="marca">
+            <option value="">Selecciona una opción</option>
+            <option value="1" <%= orden.id_marca == 1 ? 'selected' : '' %>>ADC</option>
+            <option value="2" <%= orden.id_marca == 2 ? 'selected' : '' %>>DANUBE</option>
+            <option value="3" <%= orden.id_marca == 3 ? 'selected' : '' %>>LG</option>
+            <option value="4" <%= orden.id_marca == 4 ? 'selected' : '' %>>MAYTAG</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Modelo</label>
+          <input type="text" class="form-control" name="modelo" value="<%= orden.modelo || '' %>">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Número de serie</label>
+          <input type="text" class="form-control" name="serie" value="<%= orden.serie || '' %>">
+        </div>
+        <div class="col-md-2"><label class="form-label">Voltaje</label><input type="number" step="any" class="form-control" name="voltaje" value="<%= orden.volts || '' %>"></div>
+        <div class="col-md-2"><label class="form-label">Amperaje</label><input type="number" step="any" class="form-control" name="amperaje" value="<%= orden.amperes || '' %>"></div>
+        <div class="col-md-2"><label class="form-label">Watts</label><input type="number" step="any" class="form-control" name="watts" value="<%= orden.watts || '' %>"></div>
+        <div class="col-md-2"><label class="form-label">Presión de agua</label><input type="number" step="any" class="form-control" name="presion" value="<%= orden.presion_agua || '' %>"></div>
+
+        <div class="col-12">
+          <label class="form-label">Falla reportada</label>
+          <input type="text" class="form-control" name="fallaReportada" value="<%= orden.descripcion_falla || '' %>">
+        </div>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn-primary-action" type="submit">
+        <i class="bi bi-check-circle"></i> Guardar cambios
+      </button>
+      <a class="btn-cancelar-action" href="/orden/<%= orden.id %>">Cancelar</a>
+    </div>
+  </form>
+</div>
+
+<%-include('./partials/footer.ejs') %>

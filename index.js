@@ -11,6 +11,7 @@ import path from "path"; //libreria para manejar rutas de archivos
 import fs from "fs"; //libreria para sistema de archivos
 import { fileURLToPath } from 'url'; //para obtener __dirname en ES modules
 import db from "./db.js"; //pool de conexiones a base de datos PostgreSQL
+import { transaction } from "./db-helpers.js"; //transaccion con rollback automatico
 
 // Definir __dirname para ES modules
 const __filename = fileURLToPath(import.meta.url);
@@ -79,8 +80,19 @@ const upload = multer({
     }
 });
 
-var fecha= new Date();
-fecha=fecha.toLocaleDateString("es-MX");//fecha usada para la creacion de orden y cierre de orden por técnico
+// La fecha se calcula en cada llamada, no una sola vez al arrancar: el contenedor
+// vive semanas y una constante guardaría siempre el día en que se inició el proceso.
+const ZONA_HORARIA = 'America/Mexico_City';
+const fechaHoy    = () => new Date().toLocaleDateString("es-MX", { timeZone: ZONA_HORARIA }); // DD/MM/AAAA
+const fechaHoyISO = () => new Date().toLocaleDateString("en-CA", { timeZone: ZONA_HORARIA }); // AAAA-MM-DD
+
+// Fragmento SQL que se agrega al SET de un UPDATE de ordenes_servicio.
+// En cuanto el técnico guarda algo, la orden queda bloqueada para el admin.
+function marcarIntervencionTecnico(req) {
+    if (req.session.role !== 2) return '';
+    return `, intervenida_por_tecnico = TRUE,
+              fecha_intervencion_tecnico = COALESCE(fecha_intervencion_tecnico, NOW())`;
+}
 
 app.use(express.json({ limit: '500mb' }));//parseando las imagenes para usar con req.body, definiendo max peso de 500mb
 app.use(express.urlencoded({extended:true, limit: '500mb'}));//parseando el cuerpo de solicitudes HTTP extendido(true) a arrays y anidados para usar req.body
@@ -334,7 +346,7 @@ app.post("/nuevoUsuario", (req, res) =>{
     req.session.error = 'No estás autenticado';
     return res.redirect("/");
   }
-    let hoy=fecha;
+    let hoy=fechaHoy();
     let nuevoUsuarioEs= req.body.nuevoUsuario;
     let nuevaContraseñaEs= req.body.nuevaContraseña;
     let correo= req.body.correo;
@@ -504,6 +516,7 @@ app.get("/orden/:id", (req, res) => {
             o.presion_agua,
             o.razon_no_completado,
             o.piezas_en_espera,
+            o.intervenida_por_tecnico,
             te.nombre as nombre_tipo_equipo,
             m.nombre as nombre_marca,
             cd.calle_num_ext,
@@ -584,6 +597,142 @@ app.get("/orden/:id", (req, res) => {
             });
         });
     });
+});
+
+// ── Editar / eliminar orden (admin, solo mientras el técnico no la haya tocado) ──
+
+// Devuelve { orden } si el admin todavía puede modificarla, o { error } con el motivo.
+async function cargarOrdenEditable(ordenId) {
+    const r = await db.query(
+        `SELECT id, estado, intervenida_por_tecnico, cliente_nombre, cliente_email, cliente_rfc,
+                cliente_telefono, id_usu_tecnico, id_tipo_equipo, id_marca, modelo, serie,
+                volts, amperes, watts, presion_agua, descripcion_falla
+         FROM ordenes_servicio WHERE id = $1`,
+        [ordenId]
+    );
+    if (r.rows.length === 0) return { error: 'no-existe' };
+    if (r.rows[0].intervenida_por_tecnico) return { error: 'bloqueada' };
+    return { orden: r.rows[0] };
+}
+
+app.get("/orden/:id/editar", async (req, res) => {
+    if (!req.session.user || req.session.role !== 1) {
+        req.session.error = 'No tienes permisos';
+        return res.redirect("/");
+    }
+    try {
+        const ordenId = parseInt(req.params.id);
+        const { orden, error } = await cargarOrdenEditable(ordenId);
+        if (error) return res.redirect(error === 'no-existe' ? "/historial" : `/orden/${ordenId}`);
+
+        const [tecnicos, tipos] = await Promise.all([
+            db.query("SELECT id, username FROM usuarios WHERE role=2 ORDER BY username"),
+            db.query("SELECT id_tipo_servicio FROM ordenes_servicio_tipos_servicio WHERE id_orden_servicio=$1", [ordenId])
+        ]);
+
+        res.render("ordenEditar.ejs", {
+            orden,
+            tecnicos: tecnicos.rows,
+            tiposSeleccionados: tipos.rows.map(t => String(t.id_tipo_servicio))
+        });
+    } catch (err) {
+        console.log("Error /orden/:id/editar (GET):", err.stack);
+        res.redirect("/historial");
+    }
+});
+
+app.post("/orden/:id/editar", async (req, res) => {
+    if (!req.session.user || req.session.role !== 1) {
+        req.session.error = 'No tienes permisos';
+        return res.redirect("/");
+    }
+    try {
+        const ordenId = parseInt(req.params.id);
+        const { error } = await cargarOrdenEditable(ordenId);
+        if (error) return res.redirect(error === 'no-existe' ? "/historial" : `/orden/${ordenId}`);
+
+        const b = req.body;
+        const tipos = b.checkBox || [];
+        const vacioANull = (v) => (v === '' || v === undefined) ? null : v;
+
+        // El snapshot del admin se reescribe para que la comparación admin vs técnico
+        // siga midiendo contra los datos correctos.
+        const snapshotAdmin = JSON.stringify({
+            tipos_servicio: tipos,
+            id_tipo_equipo: vacioANull(b.tipo),
+            id_marca: vacioANull(b.marca),
+            modelo: vacioANull(b.modelo),
+            serie: vacioANull(b.serie),
+            volts: vacioANull(b.voltaje),
+            amperes: vacioANull(b.amperaje),
+            watts: vacioANull(b.watts),
+            presion_agua: vacioANull(b.presion),
+            descripcion_falla: vacioANull(b.fallaReportada)
+        });
+
+        await transaction(async (client) => {
+            // El AND final protege del caso en que el técnico guarde justo entre
+            // que se abrió el formulario y se presionó guardar.
+            const upd = await client.query(
+                `UPDATE ordenes_servicio SET
+                    cliente_nombre=$1, cliente_email=$2, cliente_rfc=$3, cliente_telefono=$4,
+                    id_usu_tecnico=$5, id_tipo_equipo=$6, id_marca=$7, modelo=$8, serie=$9,
+                    volts=$10, amperes=$11, watts=$12, presion_agua=$13, descripcion_falla=$14,
+                    datos_iniciales_admin=$15
+                 WHERE id=$16 AND intervenida_por_tecnico = FALSE`,
+                [b.nombreCliente, b.correo, b.rfc, b.telefono, vacioANull(b.tecnicoAsignado),
+                 vacioANull(b.tipo), vacioANull(b.marca), vacioANull(b.modelo), vacioANull(b.serie),
+                 vacioANull(b.voltaje), vacioANull(b.amperaje), vacioANull(b.watts),
+                 vacioANull(b.presion), vacioANull(b.fallaReportada), snapshotAdmin, ordenId]
+            );
+            if (upd.rowCount === 0) throw new Error('La orden ya fue trabajada por el técnico');
+
+            await client.query('DELETE FROM ordenes_servicio_tipos_servicio WHERE id_orden_servicio=$1', [ordenId]);
+            for (const tipo of tipos) {
+                await client.query(
+                    'INSERT INTO ordenes_servicio_tipos_servicio (id_orden_servicio, id_tipo_servicio) VALUES ($1, $2)',
+                    [ordenId, tipo]
+                );
+            }
+        });
+
+        res.redirect(`/orden/${ordenId}`);
+    } catch (err) {
+        console.log("Error /orden/:id/editar (POST):", err.stack);
+        res.redirect(`/orden/${req.params.id}`);
+    }
+});
+
+app.post("/orden/:id/eliminar", async (req, res) => {
+    if (!req.session.user || req.session.role !== 1) {
+        req.session.error = 'No tienes permisos';
+        return res.redirect("/");
+    }
+    try {
+        const ordenId = parseInt(req.params.id);
+        const { error } = await cargarOrdenEditable(ordenId);
+        if (error) return res.redirect(error === 'no-existe' ? "/historial" : `/orden/${ordenId}`);
+
+        await transaction(async (client) => {
+            await client.query('DELETE FROM ordenes_archivos WHERE id_orden_servicio=$1', [ordenId]);
+            await client.query('DELETE FROM ordenes_servicio_tipos_servicio WHERE id_orden_servicio=$1', [ordenId]);
+            await client.query('DELETE FROM piezas_danadas WHERE id_orden_servicio=$1', [ordenId]);
+            const del = await client.query(
+                'DELETE FROM ordenes_servicio WHERE id=$1 AND intervenida_por_tecnico = FALSE',
+                [ordenId]
+            );
+            if (del.rowCount === 0) throw new Error('La orden ya fue trabajada por el técnico');
+        });
+
+        // Los archivos se borran después de la transacción: si el DELETE falla,
+        // la orden sigue viva y sus fotos también.
+        fs.rmSync(path.join('public', 'uploads', 'ordenes', String(ordenId)), { recursive: true, force: true });
+
+        res.redirect("/historial");
+    } catch (err) {
+        console.log("Error /orden/:id/eliminar:", err.stack);
+        res.redirect(`/orden/${req.params.id}`);
+    }
 });
 
 app.all("/crearHabitual", (req, res)=>{ //boton crear orden con cliente habitual en menuAdmin.ejs para clienteHabitual.ejs
@@ -717,7 +866,7 @@ app.post("/usarCliente", (req, res)=>{ //boton para seleccionar cliente en clien
                         return res.redirect("/");
                     }
                     res.render("clienteHabitualSelected.ejs", {
-                        hoy: fecha,
+                        hoy: fechaHoy(),
                         nuevoFolio:nextFolio,
                         nuevoCliente:clienteSelected,
                         arrayClienteSelected:arrayClienteSelected,
@@ -791,7 +940,7 @@ app.post("/direccionSele", (req, res)=>{ //boton para seleccionar cliente en cli
                         return res.redirect("/");
                     }
                     res.render("direccionSele.ejs", {
-                        hoy: fecha,
+                        hoy: fechaHoy(),
                         nuevoFolio:nextFolio,
                         nuevoCliente:nuevoCliente,
                         arrayClienteSelected:arrayClienteSelected,
@@ -895,7 +1044,7 @@ app.post("/crear", (req, res) =>{ //boton crear orden con nuevo cliente (de menu
                     return res.redirect("/");
                 }
                 res.render("pagina1.ejs", {
-                    hoy: fecha,
+                    hoy: fechaHoy(),
                     nuevoFolio:nextFolio,
                     tecnicos: result.rows
                 });
@@ -1296,6 +1445,7 @@ app.post("/pagina3", (req, res)=>{ //boton en pagina2.ejs para ir a pagina 3
     db.query(`UPDATE ordenes_servicio SET
         id_tipo_equipo=$1, id_marca=$2, modelo=$3, serie=$4,
         volts=$5, amperes=$6, watts=$7, presion_agua=$8, descripcion_falla=$9
+        ${marcarIntervencionTecnico(req)}
         WHERE id=$10`,
         [tipo || null, marca || null, modelo || null, serie || null,
          voltaje || null, amperaje || null, watts || null, presion || null, fallas || null, folio],
@@ -1345,7 +1495,7 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
     // Los archivos ya están guardados en disco por multer
     const archivosSubidos = req.files || [];
     let create_at=req.body.create_at;
-    let hoy=fecha.split('/').reverse().join('-');
+    let hoy=fechaHoyISO();
     let idCliente=req.body.idCliente;
     let clienteActual=req.body.clienteActual;
 
@@ -1417,12 +1567,14 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
         if (estado === 'en_seguimiento') {
             // Actualizar TODO, incluyendo razón y piezas
             updateQuery = `UPDATE ordenes_servicio SET id_tipo_equipo=$1, id_marca=$2, modelo=$3, serie=$4, descripcion_falla=$5, volts=$6, amperes=$7, watts=$8,
-                presion_agua=$9, trabajo_realizado=$10, comentarios=$11, fecha_servicio=$12, estado=$13, razon_no_completado=$14, piezas_en_espera=$15 WHERE id=$16`;
+                presion_agua=$9, trabajo_realizado=$10, comentarios=$11, fecha_servicio=$12, estado=$13, razon_no_completado=$14, piezas_en_espera=$15
+                ${marcarIntervencionTecnico(req)} WHERE id=$16`;
             updateValues = [id_tipo_equipo, id_marca, modelo, serie, descripcion_falla, volts, amperes, watts, presion_agua, trabajo_realizado, comentarios, hoy, estado, razon_no_completado, piezas_en_espera, folio];
         } else {
             // Si es "completada", NO tocar razon_no_completado ni piezas_en_espera (preservar historial)
             updateQuery = `UPDATE ordenes_servicio SET id_tipo_equipo=$1, id_marca=$2, modelo=$3, serie=$4, descripcion_falla=$5, volts=$6, amperes=$7, watts=$8,
-                presion_agua=$9, trabajo_realizado=$10, comentarios=$11, fecha_servicio=$12, estado=$13 WHERE id=$14`;
+                presion_agua=$9, trabajo_realizado=$10, comentarios=$11, fecha_servicio=$12, estado=$13
+                ${marcarIntervencionTecnico(req)} WHERE id=$14`;
             updateValues = [id_tipo_equipo, id_marca, modelo, serie, descripcion_falla, volts, amperes, watts, presion_agua, trabajo_realizado, comentarios, hoy, estado, folio];
         }
 
@@ -1510,14 +1662,19 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
                 const firmaTecnicoPath = path.join('public', 'uploads', 'ordenes', folio.toString(), `firma_tecnico${sufijo}.png`);
                 const firmaClientePath = path.join('public', 'uploads', 'ordenes', folio.toString(), `firma_cliente${sufijo}.png`);
 
-                createPDF(create_at, hoy,folio, clienteActual, telefono, email, checkSelectedA,id_tipo_equipo, id_marca, modelo, encargado, descripcion_falla, trabajo_realizado, piezasParaPDF, null, firmaTecnicoPath, firmaClientePath, estado, razon_no_completado, piezas_en_espera);
-                const mailOpciones=mailOptions(email, estado);
-                transportador.sendMail(mailOpciones, (error, info) => {
-                    if (error) {
-                      console.log("Error enviando email:", error.message);
-                    }
-                  });
-                res.redirect("/fin");
+                createPDF(create_at, hoy,folio, clienteActual, telefono, email, checkSelectedA,id_tipo_equipo, id_marca, modelo, encargado, descripcion_falla, trabajo_realizado, piezasParaPDF, null, firmaTecnicoPath, firmaClientePath, estado, razon_no_completado, piezas_en_espera)
+                    .then((rutaPDF) => {
+                        req.session.ultimoPdf = rutaPDF; // para el botón de descarga en /fin
+                        transportador.sendMail(mailOptions(email, estado, rutaPDF, folio), (error) => {
+                            if (error) console.log("Error enviando email:", error.message);
+                        });
+                        res.redirect("/fin");
+                    })
+                    .catch((err) => {
+                        // La orden ya quedó guardada; solo falló el PDF.
+                        console.log("Error generando PDF:", err.message);
+                        res.redirect("/fin");
+                    });
         }
         });
     }); // Cierra db.query UPDATE ordenes_servicio
@@ -1678,17 +1835,17 @@ app.get("/regenerar-pdf/:id", (req, res) => {
                     orden.estado || 'completada',
                     orden.razon_no_completado || null,
                     orden.piezas_en_espera || null
-                );
-
-                // Esperar a que el PDF se genere
-                setTimeout(() => {
-                    res.download('REPORTE.pdf', `Orden_${ordenId}_${Date.now()}.pdf`, (err) => {
-                        if (err) {
-                            console.error("Error descargando PDF:", err);
-                            res.status(500).send("Error al generar PDF");
-                        }
+                )
+                .then((rutaPDF) => {
+                    res.download(rutaPDF, `Orden_${ordenId}.pdf`, (err) => {
+                        if (err) console.error("Error descargando PDF:", err.message);
+                        fs.unlink(rutaPDF, () => {});
                     });
-                }, 500);
+                })
+                .catch((err) => {
+                    console.error("Error generando PDF:", err.message);
+                    res.status(500).send("Error al generar PDF");
+                });
             });
         });
     });
@@ -1782,17 +1939,17 @@ app.get("/regenerar-pdf-seguimiento/:id", (req, res) => {
                     'en_seguimiento', // FORZAR estado seguimiento
                     orden.razon_no_completado,
                     orden.piezas_en_espera
-                );
-
-                // Esperar a que el PDF se genere
-                setTimeout(() => {
-                    res.download('REPORTE.pdf', `Orden_${ordenId}_Seguimiento_${Date.now()}.pdf`, (err) => {
-                        if (err) {
-                            console.error("Error descargando PDF:", err);
-                            res.status(500).send("Error al generar PDF");
-                        }
+                )
+                .then((rutaPDF) => {
+                    res.download(rutaPDF, `Orden_${ordenId}_Seguimiento.pdf`, (err) => {
+                        if (err) console.error("Error descargando PDF:", err.message);
+                        fs.unlink(rutaPDF, () => {});
                     });
-                }, 500);
+                })
+                .catch((err) => {
+                    console.error("Error generando PDF:", err.message);
+                    res.status(500).send("Error al generar PDF");
+                });
             });
         });
     });
@@ -1847,12 +2004,16 @@ app.post("/logout", (req, res) => {
 
 
 
-app.get('/descargar-pdf', (req, res) => { //metodo get para descargar pdf usado en /logout
-  res.download('REPORTE.pdf', (err) => {
-    if (err) {
-      console.error("Error descargando el archivo:", err);
-      res.status(500).send("Error al descargar el archivo");
-    }
+app.get('/descargar-pdf', (req, res) => { //descarga el PDF de la orden que se acaba de enviar (boton en fin.ejs)
+  if (!req.session.user) {
+    return res.status(401).send("No autorizado");
+  }
+  const rutaPDF = req.session.ultimoPdf;
+  if (!rutaPDF || !fs.existsSync(rutaPDF)) {
+    return res.status(404).send("No hay PDF disponible para descargar");
+  }
+  res.download(rutaPDF, path.basename(rutaPDF), (err) => {
+    if (err) console.error("Error descargando el archivo:", err.message);
   });
 });
 

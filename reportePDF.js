@@ -21,6 +21,22 @@ const MARGINS = {
     right: 50
 };
 
+const CARPETA_PDF = 'temp';
+
+// Los PDF son desechables: se mandan por correo o se descargan al momento.
+// Borramos los de más de un día para que la carpeta no crezca sin límite.
+function limpiarPDFsViejos() {
+    const unDia = 24 * 60 * 60 * 1000;
+    try {
+        for (const archivo of fs.readdirSync(CARPETA_PDF)) {
+            const ruta = path.join(CARPETA_PDF, archivo);
+            if (Date.now() - fs.statSync(ruta).mtimeMs > unDia) fs.unlinkSync(ruta);
+        }
+    } catch (err) {
+        console.log('No se pudieron limpiar PDFs viejos:', err.message);
+    }
+}
+
 // Función para formatear fechas de manera consistente
 function formatDate(dateInput) {
     if (!dateInput) return 'N/A';
@@ -127,7 +143,13 @@ function createPDF(
         margins: MARGINS
     });
 
-    const writeStream = fs.createWriteStream('REPORTE.pdf');
+    // Un archivo por PDF: si dos técnicos cierran orden al mismo tiempo,
+    // un archivo compartido haría que uno reciba el PDF del otro.
+    if (!fs.existsSync(CARPETA_PDF)) fs.mkdirSync(CARPETA_PDF, { recursive: true });
+    limpiarPDFsViejos();
+
+    const rutaPDF = path.join(CARPETA_PDF, `orden_${folio}_${Date.now()}.pdf`);
+    const writeStream = fs.createWriteStream(rutaPDF);
     doc.pipe(writeStream);
 
     let yPosition = MARGINS.top;
@@ -568,10 +590,14 @@ function createPDF(
            { width: 510, align: 'center' }
        );
 
-    // Finalizar documento
+    // Finalizar documento. Resolvemos hasta que el archivo terminó de escribirse:
+    // antes se enviaba por correo mientras seguía a medio escribir.
     doc.end();
 
-    console.log('PDF creado correctamente.');
+    return new Promise((resolve, reject) => {
+        writeStream.on('finish', () => resolve(rutaPDF));
+        writeStream.on('error', reject);
+    });
 }
 
 export { createPDF };
