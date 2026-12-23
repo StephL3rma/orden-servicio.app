@@ -126,6 +126,43 @@
 
         <% } %>
 
+        <h3 class="mt-5">Ediciones del técnico</h3>
+        <% const historialSeguro = typeof historial !== 'undefined' ? historial : []; %>
+        <% const edicionesHechas = typeof edicionesTecnico !== 'undefined' ? edicionesTecnico : 0; %>
+        <p class="text-muted">
+            <%= edicionesHechas %> de 5 ediciones usadas.
+            <% if (edicionesHechas >= 5) { %>
+                <strong class="text-danger">El técnico ya no puede modificar esta orden.</strong>
+            <% } %>
+        </p>
+
+        <% if (historialSeguro.length === 0) { %>
+            <p>Esta orden no se ha modificado desde que el técnico la llenó.</p>
+        <% } else { %>
+            <table class="table table-sm table-bordered">
+                <thead>
+                    <tr>
+                        <th>Cuándo</th>
+                        <th>Quién</th>
+                        <th>Campo</th>
+                        <th>Antes decía</th>
+                        <th>Ahora dice</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% historialSeguro.forEach(function(c) { %>
+                        <tr>
+                            <td><%= c.fecha %></td>
+                            <td><%= c.autor %></td>
+                            <td><strong><%= c.campo_modificado %></strong></td>
+                            <td><%= c.valor_anterior === null || c.valor_anterior === '' ? '(vacío)' : c.valor_anterior %></td>
+                            <td><%= c.valor_nuevo === null || c.valor_nuevo === '' ? '(vacío)' : c.valor_nuevo %></td>
+                        </tr>
+                    <% }); %>
+                </tbody>
+            </table>
+        <% } %>
+
     </div>
 </body>
 </html>

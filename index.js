@@ -1448,15 +1448,33 @@ app.post("/verCambios", (req, res)=>{ // Ver comparación datos admin vs técnic
 
             const tiposActuales = tiposResult ? tiposResult.rows.map(t => t.id_tipo_servicio) : [];
 
-            // Parsear datos iniciales del admin
-            const datosIniciales = orden.datos_iniciales_admin ? JSON.parse(orden.datos_iniciales_admin) : null;
+            // Un dato mal formado aqui tumbaba el proceso entero, no daba error.
+            let datosIniciales = null;
+            try {
+                if (orden.datos_iniciales_admin) datosIniciales = JSON.parse(orden.datos_iniciales_admin);
+            } catch {
+                console.log("datos_iniciales_admin ilegible en la orden " + ordenId);
+            }
 
-            req.session.comparacionData = {
-                orden: orden,
-                datosIniciales: datosIniciales,
-                tiposActuales: tiposActuales
-            };
-            res.redirect("/comparacionCambios");
+            // Historial de ediciones del tecnico, de la mas reciente a la mas vieja.
+            db.query(`SELECT h.campo_modificado, h.valor_anterior, h.valor_nuevo,
+                             TO_CHAR(h.fecha AT TIME ZONE 'UTC' AT TIME ZONE 'America/Mexico_City', 'DD-MM-YYYY HH24:MI') AS fecha,
+                             COALESCE(NULLIF(TRIM(CONCAT_WS(' ', u.firstname, u.lastname)), ''), u.username, 'Desconocido') AS autor
+                      FROM ordenes_historial_cambios h
+                      LEFT JOIN usuarios u ON u.id = h.id_usuario
+                      WHERE h.id_orden_servicio = $1
+                      ORDER BY h.id DESC`, [ordenId], (errHist, histResult) => {
+                if (errHist) console.log("Error leyendo el historial:", errHist.message);
+
+                req.session.comparacionData = {
+                    orden: orden,
+                    datosIniciales: datosIniciales,
+                    tiposActuales: tiposActuales,
+                    historial: histResult?.rows || [],
+                    edicionesTecnico: orden.ediciones_tecnico || 0
+                };
+                res.redirect("/comparacionCambios");
+            });
         });
     });
 });
