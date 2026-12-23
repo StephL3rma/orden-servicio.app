@@ -1317,7 +1317,13 @@ app.post("/seguimiento", (req, res) =>{ //Boton para seleccionar orden en sesion
     return res.redirect("/");
   }
     let usuario=req.body.usuario;
-    let clienteSeleccionado= JSON.parse(req.body.seguimiento);
+    // Sin try/catch, un dato mal formado aqui no daba error: mataba el proceso entero.
+    let clienteSeleccionado;
+    try {
+        clienteSeleccionado = JSON.parse(req.body.seguimiento);
+    } catch {
+        return res.redirect("/");
+    }
     const ordenId = clienteSeleccionado.id;
 
     // Cargar datos de la orden
@@ -1327,6 +1333,8 @@ app.post("/seguimiento", (req, res) =>{ //Boton para seleccionar orden en sesion
             return res.redirect("/");
         }
         const orden = ordenResult.rows[0];
+        // Si la orden no existe, rows[0] es undefined y leerlo mas abajo tumba la app.
+        if (!orden) return res.redirect("/");
 
         // Cargar tipos de servicio seleccionados para esta orden
         db.query("SELECT id_tipo_servicio FROM ordenes_servicio_tipos_servicio WHERE id_orden_servicio=$1", [ordenId], (err, tiposResult)=>{
@@ -1373,6 +1381,8 @@ app.post("/verCambios", (req, res)=>{ // Ver comparación datos admin vs técnic
             return res.redirect("/historial");
         }
         const orden = ordenResult.rows[0];
+        // Si la orden no existe, rows[0] es undefined y leerlo mas abajo tumba la app.
+        if (!orden) return res.redirect("/historial");
 
         // Cargar tipos de servicio actuales
         db.query("SELECT id_tipo_servicio FROM ordenes_servicio_tipos_servicio WHERE id_orden_servicio=$1", [ordenId], (err, tiposResult)=>{
@@ -1663,8 +1673,10 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
                         }))
                     : [];
 
-                let telefono=result.rows[0].telefono;
-                let email=result.rows[0].email;
+                // El INNER JOIN no devuelve nada si el cliente no tiene direccion:
+                // sin esto se perdia todo el trabajo del tecnico al cerrar.
+                let telefono=result.rows[0]?.telefono || "";
+                let email=result.rows[0]?.email || "";
 
                 // Rutas de firmas específicas de esta orden SEGÚN EL ESTADO
                 const sufijo = estado === 'en_seguimiento' ? '_seguimiento' : '';
