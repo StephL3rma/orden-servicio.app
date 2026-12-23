@@ -9,6 +9,9 @@
 
   var clave = 'borrador:' + form.getAttribute('data-borrador');
   var DIAS = 7;
+  // Si alguna vez cambia como se guarda, los borradores viejos se tiran en vez
+  // de restaurarse mal.
+  var VERSION = 1;
 
   function campos() {
     var lista = [];
@@ -21,21 +24,23 @@
     return lista;
   }
 
+  // Siempre listas, incluso de un solo valor: hay campos que repiten nombre
+  // (los tipos de servicio son varios ocultos llamados igual) y guardarlos
+  // sueltos hacia que el ultimo pisara a los demas.
   function guardar() {
     var datos = {};
     var lista = campos();
     for (var i = 0; i < lista.length; i++) {
       var c = lista[i];
+      if (!datos[c.name]) datos[c.name] = [];
       if (c.type === 'checkbox' || c.type === 'radio') {
-        if (!c.checked) continue;
-        if (!datos[c.name]) datos[c.name] = [];
-        datos[c.name].push(c.value);
+        if (c.checked) datos[c.name].push(c.value);
       } else {
-        datos[c.name] = c.value;
+        datos[c.name].push(c.value);
       }
     }
     try {
-      localStorage.setItem(clave, JSON.stringify({ fecha: Date.now(), datos: datos }));
+      localStorage.setItem(clave, JSON.stringify({ v: VERSION, fecha: Date.now(), datos: datos }));
     } catch (e) {
       // Sin espacio o en modo privado: dejar de guardar es mejor que romper el
       // formulario, que es lo unico que de verdad no puede fallar.
@@ -52,7 +57,10 @@
     if (!crudo) return null;
     try {
       var guardado = JSON.parse(crudo);
-      if (!guardado || !guardado.datos) return null;
+      if (!guardado || !guardado.datos || guardado.v !== VERSION) {
+        localStorage.removeItem(clave);
+        return null;
+      }
       if (Date.now() - guardado.fecha > DIAS * 86400000) {
         localStorage.removeItem(clave);
         return null;
@@ -99,7 +107,10 @@
       for (var f = 0; f < filas; f++) btnParte.click();
     }
 
+    // Los campos que repiten nombre se reparten en orden, cada uno con el valor
+    // que le toca.
     var lista = campos();
+    var usados = {};
     for (var i = 0; i < lista.length; i++) {
       var c = lista[i];
       var valor = datos[c.name];
@@ -107,8 +118,10 @@
         c.checked = !!valor && valor.indexOf(c.value) !== -1;
         continue;
       }
-      if (valor === undefined) continue;
-      c.value = valor;
+      if (!valor) continue;
+      var n = usados[c.name] || 0;
+      usados[c.name] = n + 1;
+      if (n < valor.length) c.value = valor[n];
     }
 
     // Que se note que algo cambio solo: si no, el tecnico cree que lo escribio
