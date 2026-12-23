@@ -1512,7 +1512,9 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
         return res.status(400).send("Error: ID de cliente no proporcionado. Por favor, vuelve a seleccionar la orden desde el historial.");
     }
     let folio=req.body.folio;
-    const checkSelectedA=req.body.checkSelectedo;
+    // Si no viene ningun tipo de servicio marcado, el formulario no manda el campo.
+    // Sin el [] esto revienta con un 500 y el tecnico pierde todo lo que escribio.
+    const checkSelectedA=req.body.checkSelectedo || [];
     let id_tipo_equipo=req.body.tipo=== "" ? null : req.body.tipo;
     let id_marca=req.body.marca=== "" ? null : req.body.marca;
     let modelo=req.body.modelo=== "" ? null : req.body.modelo;
