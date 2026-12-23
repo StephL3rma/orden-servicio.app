@@ -784,7 +784,9 @@ app.post("/buscarCliente", (req, res) => { //boton filtro /buscarCliente en clie
     req.session.error = 'No estás autenticado';
     return res.redirect("/");
   }
-    let nombreEscrito = req.body.filtro[0];
+    // El campo del formulario se llama "filtro" y llega como texto, no como lista:
+    // con [0] solo se buscaba la primera letra y el filtro devolvia casi todo.
+    let nombreEscrito = req.body.filtro || "";
     // Guardar filtro en sesión y redirigir
     req.session.filtroClientes = nombreEscrito;
     res.redirect("/nombreFiltrado?page=1");
@@ -936,9 +938,15 @@ app.post("/direccionSele", (req, res)=>{ //boton para seleccionar cliente en cli
                 console.log("Error query:", err.message);
             }else{
                 let arrayClienteSelected=result.rows;
+                // Sin direcciones, rows[0] es undefined y leerlo mataba el proceso entero.
+                if (arrayClienteSelected.length === 0) {
+                    req.session.error = "Este cliente no tiene direcciones registradas. Por favor agregue una direccion primero.";
+                    return res.redirect("/crearHabitual");
+                }
                 let direccion=result.rows[0].id; //id de direccion tabla cliente_direccion
                 let sizeSelectedUno=arrayClienteSelected.length; //numero de direcciones
-                let arrayClienteSelectedFinal=result.rows[opcionPresionada];
+                // Si el indice viene fuera de rango, caer en la primera direccion.
+                let arrayClienteSelectedFinal=result.rows[opcionPresionada] || result.rows[0];
 
                 // Obtener lista de técnicos
                 db.query("SELECT id, username FROM usuarios WHERE role=2 ORDER BY username", (err, tecnicos) =>{
