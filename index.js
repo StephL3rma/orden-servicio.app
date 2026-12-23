@@ -1509,7 +1509,10 @@ app.get("/pagina3", (req, res) => {
     }
     const data = req.session.pagina3Data;
     req.session.pagina3Data = null;
-    res.render("pagina3.ejs", data);
+    // Cuantas fotos tiene ya la orden: con una basta para poder completarla.
+    db.query("SELECT count(*)::int AS n FROM ordenes_archivos WHERE id_orden_servicio=$1 AND tipo='foto'", [data.folio], (err, r) => {
+        res.render("pagina3.ejs", { ...data, fotosPrevias: (!err && r.rows[0]?.n) || 0 });
+    });
 });
 
 app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite hasta 10 archivos (fotos/videos)
@@ -1587,6 +1590,19 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
     });
 
     function actualizarOrden() {
+        // Una orden no se da por completada sin evidencia del trabajo: al menos una
+        // foto, contando las que ya tenga de visitas anteriores. En seguimiento no
+        // se exige, porque el trabajo todavia no termina.
+        if (estado !== "completada") return guardarOrden();
+        const fotosNuevas = archivosSubidos.filter(a => !/\.(mp4|mov|avi|webm|3gp)$/i.test(a.filename)).length;
+        if (fotosNuevas > 0) return guardarOrden();
+        db.query("SELECT count(*)::int AS n FROM ordenes_archivos WHERE id_orden_servicio=$1 AND tipo='foto'", [folio], (errFotos, resFotos) => {
+            if (!errFotos && (resFotos.rows[0]?.n || 0) > 0) return guardarOrden();
+            res.status(400).send("Agrega al menos una foto del trabajo antes de dar la orden por completada.");
+        });
+    }
+
+    function guardarOrden() {
         // Si el estado es "completada", NO sobrescribir razon_no_completado ni piezas_en_espera
         // para preservar el historial de seguimiento previo
         let updateQuery, updateValues;
@@ -1707,7 +1723,7 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
         }
         });
     }); // Cierra db.query UPDATE ordenes_servicio
-    } // Cierra function actualizarOrden
+    } // Cierra function guardarOrden
 }); // Cierra app.post("/enviarOrden")
 
 app.post('/guardar-firmas', (req, res) => {

@@ -650,6 +650,17 @@
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+
+    // Sin foto no se puede dar por completada: es la evidencia del trabajo.
+    // El servidor valida lo mismo; esto solo evita el viaje en balde.
+    const estadoElegido = form.querySelector('input[name="estadoOrden"]:checked');
+    const hayFotoNueva = archivosSeleccionados.some(f => f.type.startsWith('image/'));
+    const FOTOS_PREVIAS = Number('<%= typeof fotosPrevias !== "undefined" ? fotosPrevias : 0 %>');
+    if (estadoElegido && estadoElegido.value === 'completada' && !hayFotoNueva && FOTOS_PREVIAS === 0) {
+      alert('Agrega al menos una foto del trabajo antes de dar la orden por completada.');
+      return;
+    }
+
     btnSubmit.disabled = true;
     const textoOriginal = btnSubmit.innerHTML;
     btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Guardando orden...';
