@@ -171,6 +171,10 @@ function marcarIntervencionTecnico(req) {
 app.use(express.json({ limit: '500mb' }));//parseando las imagenes para usar con req.body, definiendo max peso de 500mb
 app.use(express.urlencoded({extended:true, limit: '500mb'}));//parseando el cuerpo de solicitudes HTTP extendido(true) a arrays y anidados para usar req.body
 
+// Un POST sin Content-Type deja req.body en undefined y la primera lectura de
+// un campo revienta con 500. Con un objeto vacio cada ruta valida lo suyo.
+app.use((req, res, next) => { if (!req.body) req.body = {}; next(); });
+
 // Servir archivos estáticos, pero bloquear acceso directo a uploads de órdenes
 app.use(express.static('public', {
     setHeaders: (res, filePath) => {
@@ -423,40 +427,55 @@ app.all("/crearUsuario", (req, res) =>{ //app.all para aceptar post de boton en 
 });
 
 app.post("/nuevoUsuario", (req, res) =>{
-      if (!req.session.user) {
-    req.session.error = 'No estás autenticado';
-    return res.redirect("/");
-  }
-    let hoy=fechaHoy();
-    let nuevoUsuarioEs= req.body.nuevoUsuario;
-    let nuevaContraseñaEs= req.body.nuevaContraseña;
-    let correo= req.body.correo;
-    let nombre= req.body.nombre;
-    let apellido= req.body.apellido;
-    let boolean="true";
-    let role= req.body.role;
+    // Dar de alta usuarios es cosa del admin. Antes bastaba con tener sesion:
+    // un tecnico podia crearse a si mismo una cuenta de administrador, porque
+    // el rol viene del formulario.
+    if (!req.session.user || req.session.role !== 1) {
+        req.session.error = 'No tienes permisos';
+        return res.redirect("/");
+    }
+
+    const nuevoUsuarioEs = req.body.nuevoUsuario;
+    const nuevaContraseñaEs = req.body.nuevaContraseña;
+    const correo = req.body.correo;
+    const nombre = req.body.nombre;
+    const apellido = req.body.apellido;
+    const role = parseInt(req.body.role);
+
+    if (!nuevoUsuarioEs || !nuevaContraseñaEs) {
+        req.session.error = 'Falta el usuario o la contraseña';
+        return res.redirect('/crearUsuario');
+    }
+    if (role !== 1 && role !== 2) {
+        req.session.error = 'El rol tiene que ser administrador o tecnico';
+        return res.redirect('/crearUsuario');
+    }
 
     bcrypt.hash(nuevaContraseñaEs, 10, (err, hashedPassword) => { //cifrando contraseña introducida
         if (err) {
             console.log("Error hash password:", err.message);
-            res.status(500).send("Error creating user");
-            return;
-        }else{
-    db.query('INSERT INTO usuarios (username, firstname, lastname, password, email, enabled, createat, role) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-        [nuevoUsuarioEs, nombre, apellido, hashedPassword, correo, boolean, hoy, role ],
-        (err, result) =>{
-            if(err){
-                console.log("Error insert usuario:", err.message);
-                if (err.code === '23505' && err.constraint === 'usuarios_username_key') {
-                req.session.error = 'El nombre de usuario ya existe';
-                 res.redirect('/crearUsuario');
-            }
-        }else {
+            req.session.error = 'No se pudo crear el usuario';
+            return res.redirect('/crearUsuario');
+        }
+
+        // La fecha la pone postgres. Mandarla formateada como DD/MM/AAAA la
+        // rechazaba, asi que ningun alta de usuario estaba funcionando.
+        db.query(`INSERT INTO usuarios (username, firstname, lastname, password, email, enabled, createat, role)
+                  VALUES ($1, $2, $3, $4, $5, TRUE, NOW(), $6)`,
+            [nuevoUsuarioEs, nombre, apellido, hashedPassword, correo, role],
+            (err) =>{
+                if(err){
+                    console.log("Error insert usuario:", err.message);
+                    // Pase lo que pase hay que contestar: sin esto la peticion se
+                    // quedaba colgada y el navegador esperando para siempre.
+                    req.session.error = (err.code === '23505')
+                        ? 'El nombre de usuario ya existe'
+                        : 'No se pudo crear el usuario';
+                    return res.redirect('/crearUsuario');
+                }
                 console.log("Usuario creado exitosamente");
                 res.redirect("/menuAdmin");
-            }
-        });
-        }
+            });
     });
 });
 
@@ -970,6 +989,13 @@ app.post("/agregarDireccion", (req, res) => { //agregar nueva dirección a clien
         return res.redirect("/");
     }
     const { idCliente, calle, numeroInterior, Colonia, cPostal, telefono, ciudad, referencia } = req.body;
+
+    // Sin cliente o sin calle la direccion no sirve, y ensucia la lista que se
+    // elige luego al crear una orden. Antes se guardaba en blanco sin avisar.
+    if (!idCliente || !String(calle || '').trim()) {
+        req.session.error = 'Falta el cliente o la calle de la direccion';
+        return res.redirect('/crearHabitual');
+    }
 
     // Convertir string vacío a null para referencia
     const referenciaFinal = referencia || null;
