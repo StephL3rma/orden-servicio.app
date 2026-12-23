@@ -86,6 +86,56 @@ const ZONA_HORARIA = 'America/Mexico_City';
 const fechaHoy    = () => new Date().toLocaleDateString("es-MX", { timeZone: ZONA_HORARIA }); // DD/MM/AAAA
 const fechaHoyISO = () => new Date().toLocaleDateString("en-CA", { timeZone: ZONA_HORARIA }); // AAAA-MM-DD
 
+// Tope de veces que el tecnico puede volver a guardar una orden que ya habia
+// guardado antes. La primera vez no cuenta: esa es el llenado, no una edicion.
+const MAX_EDICIONES_TECNICO = 5;
+
+// Lo que se vigila al editar: los campos del equipo y del trabajo. Si uno
+// cambia queda escrito quien lo cambio y que decia antes, porque una orden
+// que se modifica despues de entregada es justo lo que hay que poder probar.
+const CAMPOS_VIGILADOS = {
+    id_tipo_equipo: 'Tipo de equipo',
+    id_marca: 'Marca',
+    modelo: 'Modelo',
+    serie: 'Serie',
+    descripcion_falla: 'Descripcion de la falla',
+    volts: 'Volts',
+    amperes: 'Amperes',
+    watts: 'Watts',
+    presion_agua: 'Presion de agua',
+    trabajo_realizado: 'Trabajo realizado',
+    comentarios: 'Comentarios',
+    estado: 'Estado',
+    razon_no_completado: 'Razon de no completado',
+    piezas_en_espera: 'Piezas en espera',
+    fecha_servicio: 'Fecha de cierre'
+};
+
+function registrarEdicion(folio, idUsuario, previo, ahora) {
+    const cambios = [];
+    for (const [campo, etiqueta] of Object.entries(CAMPOS_VIGILADOS)) {
+        const antes = previo[campo] ?? null;
+        const nuevo = ahora[campo] ?? null;
+        if (String(antes ?? '') === String(nuevo ?? '')) continue;
+        cambios.push([folio, idUsuario || null, etiqueta,
+                      antes === null ? null : String(antes),
+                      nuevo === null ? null : String(nuevo)]);
+    }
+    if (cambios.length === 0) return; // guardar sin cambiar nada no es una edicion
+
+    for (const valores of cambios) {
+        db.query(`INSERT INTO ordenes_historial_cambios
+                  (id_orden_servicio, id_usuario, campo_modificado, valor_anterior, valor_nuevo)
+                  VALUES ($1, $2, $3, $4, $5)`, valores,
+            (err) => { if (err) console.log("Error registrando cambio:", err.message); });
+    }
+    // La primera vez que el tecnico guarda es el llenado de la orden, no una
+    // edicion: esos cambios se registran igual, pero no gastan del tope.
+    if (!previo.intervenida_por_tecnico) return;
+    db.query('UPDATE ordenes_servicio SET ediciones_tecnico = ediciones_tecnico + 1 WHERE id=$1',
+        [folio], (err) => { if (err) console.log("Error contando edicion:", err.message); });
+}
+
 // Fragmento SQL que se agrega al SET de un UPDATE de ordenes_servicio.
 // En cuanto el técnico guarda algo, la orden queda bloqueada para el admin.
 function marcarIntervencionTecnico(req) {
@@ -1522,6 +1572,8 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
   }
     // Los archivos ya están guardados en disco por multer
     const archivosSubidos = req.files || [];
+    // Como estaba la orden antes de guardar; lo llena actualizarOrden().
+    let valoresPrevios = null;
     let create_at=req.body.create_at;
     let hoy=fechaHoyISO();
     let idCliente=req.body.idCliente;
@@ -1590,15 +1642,32 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
     });
 
     function actualizarOrden() {
-        // Una orden no se da por completada sin evidencia del trabajo: al menos una
-        // foto, contando las que ya tenga de visitas anteriores. En seguimiento no
-        // se exige, porque el trabajo todavia no termina.
-        if (estado !== "completada") return guardarOrden();
-        const fotosNuevas = archivosSubidos.filter(a => !/\.(mp4|mov|avi|webm|3gp)$/i.test(a.filename)).length;
-        if (fotosNuevas > 0) return guardarOrden();
-        db.query("SELECT count(*)::int AS n FROM ordenes_archivos WHERE id_orden_servicio=$1 AND tipo='foto'", [folio], (errFotos, resFotos) => {
-            if (!errFotos && (resFotos.rows[0]?.n || 0) > 0) return guardarOrden();
-            res.status(400).send("Agrega al menos una foto del trabajo antes de dar la orden por completada.");
+        // Como estaba la orden antes de esta pasada: hace falta para el tope de
+        // ediciones y para poder decir despues que fue lo que cambio.
+        db.query(`SELECT estado, intervenida_por_tecnico, ediciones_tecnico, id_tipo_equipo,
+                         id_marca, modelo, serie, descripcion_falla, volts, amperes, watts,
+                         presion_agua, trabajo_realizado, comentarios, razon_no_completado,
+                         piezas_en_espera, TO_CHAR(fecha_servicio, 'YYYY-MM-DD') AS fecha_servicio
+                  FROM ordenes_servicio WHERE id=$1`, [folio], (errPrevio, resPrevio) => {
+            if (errPrevio) console.log("Error leyendo la orden previa:", errPrevio.message);
+            valoresPrevios = resPrevio?.rows[0] || null;
+
+            // El tope solo aplica al tecnico y solo si ya habia guardado antes.
+            if (req.session.role === 2 && valoresPrevios && valoresPrevios.intervenida_por_tecnico
+                && (valoresPrevios.ediciones_tecnico || 0) >= MAX_EDICIONES_TECNICO) {
+                return res.status(400).send(`Esta orden ya se edito ${MAX_EDICIONES_TECNICO} veces, que es el maximo. Pide al administrador que la revise.`);
+            }
+
+            // Una orden no se da por completada sin evidencia del trabajo: al menos una
+            // foto, contando las que ya tenga de visitas anteriores. En seguimiento no
+            // se exige, porque el trabajo todavia no termina.
+            if (estado !== "completada") return guardarOrden();
+            const fotosNuevas = archivosSubidos.filter(a => !/\.(mp4|mov|avi|webm|3gp)$/i.test(a.filename)).length;
+            if (fotosNuevas > 0) return guardarOrden();
+            db.query("SELECT count(*)::int AS n FROM ordenes_archivos WHERE id_orden_servicio=$1 AND tipo='foto'", [folio], (errFotos, resFotos) => {
+                if (!errFotos && (resFotos.rows[0]?.n || 0) > 0) return guardarOrden();
+                res.status(400).send("Agrega al menos una foto del trabajo antes de dar la orden por completada.");
+            });
         });
     }
 
@@ -1625,6 +1694,18 @@ app.post("/enviarOrden", upload.array('archivos', 10), (req, res)=>{ // Permite 
             if(err){
             console.log("Error query:", err.message);  
         }else{
+            // Dejar constancia de que cambio en esta edicion. razon_no_completado y
+            // piezas_en_espera solo se tocan en seguimiento, asi que fuera de ahi se
+            // comparan contra si mismas para no inventar cambios.
+            if (valoresPrevios) {
+                registrarEdicion(folio, req.session.userId, valoresPrevios, {
+                    id_tipo_equipo, id_marca, modelo, serie, descripcion_falla, volts,
+                    amperes, watts, presion_agua, trabajo_realizado, comentarios, estado,
+                    razon_no_completado: estado === 'en_seguimiento' ? razon_no_completado : valoresPrevios.razon_no_completado,
+                    piezas_en_espera:    estado === 'en_seguimiento' ? piezas_en_espera    : valoresPrevios.piezas_en_espera,
+                    fecha_servicio: hoy
+                });
+            }
         }
 
         // Guardar archivos (fotos/videos) en tabla ordenes_archivos
