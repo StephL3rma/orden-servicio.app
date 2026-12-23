@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit';
 import fs from 'fs';
 import path from 'path';
+import sharp from 'sharp';
 
 // ==================== CONSTANTES Y HELPERS ====================
 
@@ -116,7 +117,58 @@ function getNombreMarca(id) {
 
 // ==================== FUNCIÓN PRINCIPAL ====================
 
-function createPDF(
+// Las fotos son la evidencia del trabajo, asi que van en el reporte. Se reducen
+// antes de embeberlas porque las del celular pesan varios MB cada una y el PDF
+// se manda por correo; sin esto el adjunto no pasa. .rotate() respeta la
+// orientacion EXIF, si no las fotos verticales salen acostadas.
+const EXTENSION_FOTO = /\.(jpe?g|png|gif|webp)$/i;
+
+async function agregarEvidenciaFotografica(doc, folio) {
+    const carpeta = path.join('public', 'uploads', 'ordenes', String(folio));
+    if (!fs.existsSync(carpeta)) return;
+
+    const fotos = fs.readdirSync(carpeta)
+        .filter(nombre => EXTENSION_FOTO.test(nombre) && !nombre.startsWith('firma_'))
+        .sort();
+    if (fotos.length === 0) return;
+
+    const COLUMNAS = 2, POR_PAGINA = 4, ANCHO = 235, ALTO = 300, SEPARACION = 20;
+
+    for (let i = 0; i < fotos.length; i++) {
+        const posicion = i % POR_PAGINA;
+
+        if (posicion === 0) {
+            doc.addPage();
+            doc.font('Helvetica-Bold').fontSize(12).fillColor(COLORS.primary)
+               .text('EVIDENCIA FOTOGRÁFICA', MARGINS.left, MARGINS.top);
+            doc.font('Helvetica').fontSize(8).fillColor(COLORS.text)
+               .text(`Orden #${folio} · ${fotos.length} foto${fotos.length !== 1 ? 's' : ''}`,
+                     MARGINS.left, MARGINS.top + 16);
+        }
+
+        const x = MARGINS.left + (posicion % COLUMNAS) * (ANCHO + SEPARACION);
+        const y = MARGINS.top + 40 + Math.floor(posicion / COLUMNAS) * (ALTO + SEPARACION);
+
+        try {
+            const imagen = await sharp(path.join(carpeta, fotos[i]))
+                .rotate()
+                .resize({ width: 900, height: 900, fit: 'inside', withoutEnlargement: true })
+                .jpeg({ quality: 72 })
+                .toBuffer();
+            doc.image(imagen, x, y, { fit: [ANCHO, ALTO - 14], align: 'center' });
+        } catch (err) {
+            // Una foto corrupta no puede tumbar el reporte entero.
+            console.log(`No se pudo embeber ${fotos[i]}: ${err.message}`);
+            doc.font('Helvetica').fontSize(8).fillColor(COLORS.danger)
+               .text('No se pudo leer esta imagen', x, y, { width: ANCHO });
+        }
+
+        doc.font('Helvetica').fontSize(7).fillColor(COLORS.text)
+           .text(`Foto ${i + 1} de ${fotos.length}`, x, y + ALTO - 8, { width: ANCHO, align: 'center' });
+    }
+}
+
+async function createPDF(
     create_at,
     fecha,
     folio,
@@ -592,6 +644,8 @@ function createPDF(
 
     // Finalizar documento. Resolvemos hasta que el archivo terminó de escribirse:
     // antes se enviaba por correo mientras seguía a medio escribir.
+    await agregarEvidenciaFotografica(doc, folio);
+
     doc.end();
 
     return new Promise((resolve, reject) => {
