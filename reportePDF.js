@@ -2,6 +2,7 @@ import PDFDocument from 'pdfkit';
 import fs from 'fs';
 import path from 'path';
 import sharp from 'sharp';
+import db from './db.js';
 
 // ==================== CONSTANTES Y HELPERS ====================
 
@@ -121,15 +122,22 @@ function getNombreMarca(id) {
 // antes de embeberlas porque las del celular pesan varios MB cada una y el PDF
 // se manda por correo; sin esto el adjunto no pasa. .rotate() respeta la
 // orientacion EXIF, si no las fotos verticales salen acostadas.
-const EXTENSION_FOTO = /\.(jpe?g|png|gif|webp)$/i;
-
 async function agregarEvidenciaFotografica(doc, folio) {
-    const carpeta = path.join('public', 'uploads', 'ordenes', String(folio));
-    if (!fs.existsSync(carpeta)) return;
-
-    const fotos = fs.readdirSync(carpeta)
-        .filter(nombre => EXTENSION_FOTO.test(nombre) && !nombre.startsWith('firma_'))
-        .sort();
+    // La lista sale de la base, no de la carpeta: un archivo que quedo suelto
+    // ahi sin registrarse no es evidencia de esta orden y no debe aparecer.
+    let fotos = [];
+    try {
+        const registradas = await db.query(
+            `SELECT ruta FROM ordenes_archivos
+             WHERE id_orden_servicio = $1 AND tipo = 'foto'
+             ORDER BY orden ASC, id ASC`, [folio]);
+        fotos = registradas.rows
+            .map(f => path.join('public', f.ruta))
+            .filter(ruta => fs.existsSync(ruta)); // lo que ya no esta en disco se salta
+    } catch (err) {
+        console.log(`No se pudo leer las fotos de la orden ${folio}: ${err.message}`);
+        return;
+    }
     if (fotos.length === 0) return;
 
     const COLUMNAS = 2, POR_PAGINA = 4, ANCHO = 235, ALTO = 300, SEPARACION = 20;
@@ -150,7 +158,7 @@ async function agregarEvidenciaFotografica(doc, folio) {
         const y = MARGINS.top + 40 + Math.floor(posicion / COLUMNAS) * (ALTO + SEPARACION);
 
         try {
-            const imagen = await sharp(path.join(carpeta, fotos[i]))
+            const imagen = await sharp(fotos[i])
                 .rotate()
                 .resize({ width: 900, height: 900, fit: 'inside', withoutEnlargement: true })
                 .jpeg({ quality: 72 })
@@ -158,7 +166,7 @@ async function agregarEvidenciaFotografica(doc, folio) {
             doc.image(imagen, x, y, { fit: [ANCHO, ALTO - 14], align: 'center' });
         } catch (err) {
             // Una foto corrupta no puede tumbar el reporte entero.
-            console.log(`No se pudo embeber ${fotos[i]}: ${err.message}`);
+            console.log(`No se pudo embeber ${path.basename(fotos[i])}: ${err.message}`);
             doc.font('Helvetica').fontSize(8).fillColor(COLORS.danger)
                .text('No se pudo leer esta imagen', x, y, { width: ANCHO });
         }

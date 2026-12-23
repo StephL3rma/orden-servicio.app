@@ -52,12 +52,36 @@ const storage = multer.diskStorage({
 
         cb(null, uploadPath);
     },
-    filename: function (req, file, cb) {
-        // Nombre único: timestamp + nombre original
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        const ext = path.extname(file.originalname);
-        const nombreSinExt = path.basename(file.originalname, ext);
-        cb(null, nombreSinExt + '-' + uniqueSuffix + ext);
+    filename: nombreArchivoUnico
+});
+
+function nombreArchivoUnico(req, file, cb) {
+    // Nombre único: timestamp + nombre original
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const ext = path.extname(file.originalname);
+    const nombreSinExt = path.basename(file.originalname, ext);
+    cb(null, nombreSinExt + '-' + uniqueSuffix + ext);
+}
+
+// Cuando el tecnico sube fotos despues, no manda el formulario completo:
+// la carpeta tiene que salir del id de la URL y no de req.body.folio.
+const uploadPosterior = multer({
+    storage: multer.diskStorage({
+        destination: function (req, file, cb) {
+            const id = parseInt(req.params.id);
+            const uploadPath = path.join('public', 'uploads', 'ordenes', String(id || 'temp'));
+            if (!fs.existsSync(uploadPath)) fs.mkdirSync(uploadPath, { recursive: true });
+            cb(null, uploadPath);
+        },
+        filename: nombreArchivoUnico
+    }),
+    limits: { fileSize: 500 * 1024 * 1024 },
+    fileFilter: function (req, file, cb) {
+        const extensionesPermitidas = /\.(jpeg|jpg|png|gif|mp4|mov|avi|webm|3gp)$/i;
+        const esMedio = file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/');
+        if (esMedio && extensionesPermitidas.test(file.originalname.toLowerCase())) return cb(null, true);
+        console.log(`Archivo rechazado: ${file.originalname} (${file.mimetype})`);
+        cb(new Error('Solo se permiten archivos de imagen o video'));
     }
 });
 
@@ -2099,6 +2123,73 @@ app.get("/regenerar-pdf-seguimiento/:id", (req, res) => {
     });
 });
 
+// Multer guarda en disco antes de que podamos validar nada. Si la subida se
+// rechaza hay que borrar lo que dejo: si no, queda de basura y, peor, en la
+// carpeta de una orden que no es suya.
+function descartarSubida(archivos) {
+    for (const archivo of archivos) {
+        fs.unlink(archivo.path, (err) => {
+            if (err) console.log("No se pudo borrar la subida descartada:", err.message);
+        });
+    }
+}
+
+// Señal debil: el tecnico guarda el texto donde esta y sube las fotos cuando
+// llega a un lugar con internet, sin rellenar el formulario otra vez. La orden
+// se queda en seguimiento hasta que tenga evidencia y pueda completarse.
+app.post("/orden/:id/fotos", uploadPosterior.array('archivos', 10), (req, res) => {
+    if (!req.session.user) {
+        req.session.error = 'No estás autenticado';
+        return res.redirect("/");
+    }
+
+    const esTecnico = req.session.role === 2;
+    const destino = esTecnico ? "/historialPendientesTecnico" : "/historial";
+    const ordenId = parseInt(req.params.id);
+    const archivos = req.files || [];
+
+    if (!ordenId || archivos.length === 0) {
+        descartarSubida(archivos);
+        req.session.error = 'No seleccionaste ninguna foto';
+        return res.redirect(destino);
+    }
+
+    // Un tecnico solo puede subir a las ordenes que tiene asignadas.
+    const condicion = esTecnico ? ' AND id_usu_tecnico = $2' : '';
+    const parametros = esTecnico ? [ordenId, req.session.userId] : [ordenId];
+
+    db.query(`SELECT id FROM ordenes_servicio WHERE id = $1${condicion}`, parametros, (err, resOrden) => {
+        if (err || resOrden.rows.length === 0) {
+            if (err) console.log("Error validando la orden:", err.message);
+            descartarSubida(archivos);
+            req.session.error = 'Esa orden no es tuya o no existe';
+            return res.redirect(destino);
+        }
+
+        // Continuar la numeracion de archivos de la orden en vez de repetir desde 1.
+        db.query('SELECT COALESCE(MAX(orden), 0) AS ultimo FROM ordenes_archivos WHERE id_orden_servicio = $1',
+            [ordenId], (errMax, resMax) => {
+            let siguiente = (resMax?.rows[0]?.ultimo || 0);
+
+            for (const archivo of archivos) {
+                siguiente++;
+                const esVideo = /\.(mp4|mov|avi|webm|3gp)$/i.test(archivo.filename);
+                const rutaRelativa = path.join('uploads', 'ordenes', String(ordenId), archivo.filename);
+                db.query(`INSERT INTO ordenes_archivos (id_orden_servicio, tipo, ruta, nombre_original, orden)
+                          VALUES ($1, $2, $3, $4, $5)`,
+                    [ordenId, esVideo ? 'video' : 'foto', rutaRelativa, archivo.originalname, siguiente],
+                    (errIns) => { if (errIns) console.log("Error guardando archivo:", errIns.message); });
+            }
+
+            const fotos = archivos.filter(a => !/\.(mp4|mov|avi|webm|3gp)$/i.test(a.filename)).length;
+            req.session.error = fotos > 0
+                ? `Se subieron ${fotos} foto${fotos !== 1 ? 's' : ''} a la orden #${ordenId}. Ya puedes completarla.`
+                : `Se subieron ${archivos.length} archivo${archivos.length !== 1 ? 's' : ''} a la orden #${ordenId}.`;
+            res.redirect(destino);
+        });
+    });
+});
+
 app.get("/fin", (req, res) => {
     if (!req.session.user) {
         req.session.error = 'No estás autenticado';
@@ -2407,7 +2498,9 @@ app.get("/historialPendientesTecnico", (req, res) => { //ruta GET para historial
         const totalPagesAbiertas = Math.ceil(totalAbiertas / limit);
 
         // Obtener órdenes abiertas paginadas
-        db.query(`SELECT s.id, TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at, estado, nombre
+        db.query(`SELECT s.id, TO_CHAR(s.create_at, 'DD-MM-YYYY') AS create_at, estado, nombre,
+                   (SELECT count(*) FROM ordenes_archivos a
+                    WHERE a.id_orden_servicio = s.id AND a.tipo = 'foto')::int AS fotos
             FROM ordenes_servicio s
             INNER JOIN clientes c ON c.id=s.id_cliente
             WHERE s.estado IN ('Abierto', 'en_seguimiento') AND s.id_usu_tecnico=$1

@@ -60,6 +60,16 @@
     border: none; cursor: pointer; white-space: nowrap;
   }
   .action-btn-trabajar:hover { background: #024060; color: white; }
+  .action-btn-fotos {
+    display: inline-flex; align-items: center; gap: .35rem;
+    padding: .4rem .7rem; margin-left: .4rem;
+    border: 1px solid #0a7ea4; border-radius: 6px;
+    background: white; color: #0a7ea4;
+    font-size: .85rem; cursor: pointer;
+  }
+  .action-btn-fotos:hover { background: #f0f9ff; }
+  .sin-fotos { color: #b45309; font-size: .8rem; display: block; margin-top: .2rem; }
+  .con-fotos { color: #15803d; font-size: .8rem; display: block; margin-top: .2rem; }
 </style>
 
 <p class="tec-greeting">Bienvenido,</p>
@@ -111,13 +121,30 @@
                 <% } %>
               </td>
               <td>
-                <form action="seguimiento" method="post" style="margin:0;" onclick="event.stopPropagation()">
-                  <input type="hidden" name="usuario" value="<%=usuario%>">
-                  <input type="hidden" name="seguimiento" value='<%= JSON.stringify(orden) %>'>
-                  <button type="submit" class="action-btn-trabajar">
-                    <i class="bi bi-play-circle"></i> Trabajar
-                  </button>
-                </form>
+                <div style="display:flex; align-items:center; flex-wrap:wrap;">
+                  <form action="seguimiento" method="post" style="margin:0;" onclick="event.stopPropagation()">
+                    <input type="hidden" name="usuario" value="<%=usuario%>">
+                    <input type="hidden" name="seguimiento" value='<%= JSON.stringify(orden) %>'>
+                    <button type="submit" class="action-btn-trabajar">
+                      <i class="bi bi-play-circle"></i> Trabajar
+                    </button>
+                  </form>
+                  <form action="/orden/<%= orden.id %>/fotos" method="post" enctype="multipart/form-data"
+                        style="margin:0;" onclick="event.stopPropagation()">
+                    <input type="file" name="archivos" accept="image/*" multiple hidden
+                           id="fotos<%= orden.id %>" onchange="if(this.files.length) this.form.submit()">
+                    <button type="button" class="action-btn-fotos"
+                            onclick="document.getElementById('fotos<%= orden.id %>').click()">
+                      <i class="bi bi-camera"></i> Subir fotos
+                    </button>
+                  </form>
+                </div>
+                <% const yaTiene = typeof orden.fotos !== 'undefined' ? orden.fotos : 0; %>
+                <% if (yaTiene > 0) { %>
+                  <span class="con-fotos"><%= yaTiene %> foto<%= yaTiene !== 1 ? 's' : '' %> subida<%= yaTiene !== 1 ? 's' : '' %></span>
+                <% } else { %>
+                  <span class="sin-fotos">Sin fotos: no se puede completar</span>
+                <% } %>
               </td>
             </tr>
           <% }); %>
