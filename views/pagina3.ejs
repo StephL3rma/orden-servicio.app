@@ -281,7 +281,7 @@
   <span class="pill"><i class="bi bi-person"></i> <%= clienteActual %></span>
 </p>
 
-<form class="needs-validation" action="enviarOrden" method="post" enctype="multipart/form-data">
+<form class="needs-validation" action="enviarOrden" method="post" enctype="multipart/form-data" data-borrador="<%= folio %>">
   <input type="hidden" name="create_at" value="<%= create_at %>">
   <input type="hidden" name="idCliente" value="<%= idCliente %>">
   <input type="hidden" name="clienteActual" value="<%= clienteActual %>">
@@ -688,6 +688,9 @@
       const response = await fetch(form.action, { method: 'POST', body: formData });
 
       if (response.ok) {
+        // Ya esta guardada en el servidor: el borrador del telefono sobra, y si
+        // se queda, la proxima vez reaparece encima de los datos buenos.
+        if (window.limpiarBorrador) window.limpiarBorrador();
         btnSubmit.innerHTML = '<i class="bi bi-check-circle me-2"></i>¡Orden enviada!';
         mostrarOverlay('Listo', 'Redirigiendo');
         setTimeout(() => { window.location.href = '/fin'; }, 500);
@@ -706,6 +709,8 @@
     }
   });
 </script>
+<!-- Va al final: al restaurar necesita que el boton de refacciones ya exista. -->
+<script src="/js/borrador.js"></script>
 
       </main>
 
