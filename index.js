@@ -1102,6 +1102,13 @@ app.post("/guardarOrdenHabitual", (req, res) =>{ //boton guardar orden de client
     let rfc= req.body.rfc;
     let telefono= req.body.telefono;
 
+    // Sin cliente, direccion o tecnico la orden no se puede guardar, y el
+    // INSERT fallaba con un 500 que no le dice nada a quien lo ve.
+    if (!cliente || !idDireccion || !tecnicoAsignado) {
+        req.session.error = 'Falta elegir el cliente, la dirección o el técnico';
+        return res.redirect("/menuAdmin");
+    }
+
     // Campos técnicos opcionales
     let checkSelected = req.body.checkBox || [];
     let id_tipo_equipo = req.body.tipo || null;
@@ -1357,6 +1364,13 @@ app.post("/guardarOrden", (req, res) =>{ //boton guardar orden de cliente nuevo 
     esteFolio=parseInt(esteFolio);
     let estado= req.body.estado;
     let tecnicoAsignado= req.body.tecnicoAsignado;
+
+    // Un cliente nuevo necesita al menos nombre y calle, y la orden un tecnico.
+    // Antes faltaba cualquiera de los tres y salia un 500 sin explicacion.
+    if (!String(nombreCliente || '').trim() || !String(calle || '').trim() || !tecnicoAsignado) {
+        req.session.error = 'Falta el nombre del cliente, la calle o el técnico asignado';
+        return res.redirect("/menuAdmin");
+    }
 
     // Campos técnicos opcionales
     let checkSelected = req.body.checkBox || [];
