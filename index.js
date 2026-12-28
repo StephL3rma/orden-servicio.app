@@ -1110,7 +1110,10 @@ app.post("/guardarOrdenHabitual", (req, res) =>{ //boton guardar orden de client
     });
 
     // Insertar orden con campos técnicos opcionales + snapshot
-    db.query(`INSERT INTO ordenes_servicio (id_cliente, id_cliente_direccion, estado, cliente_nombre, cliente_email, cliente_rfc, cliente_telefono, id_usu_tecnico, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, datos_iniciales_admin) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
+    // create_at va explicito: el servidor corre en UTC y la columna guarda solo
+    // el dia, asi que a partir de las 6 de la tarde en Mexico el valor por
+    // defecto saltaba al dia siguiente.
+    db.query(`INSERT INTO ordenes_servicio (create_at, id_cliente, id_cliente_direccion, estado, cliente_nombre, cliente_email, cliente_rfc, cliente_telefono, id_usu_tecnico, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, datos_iniciales_admin) VALUES ((now() AT TIME ZONE 'America/Mexico_City')::date, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
         [cliente, idDireccion, estado, nombreCliente, correo, rfc, telefono, tecnicoAsignado, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, snapshotAdmin],
         (err, resultOrden) =>{
             if(err){
@@ -1383,7 +1386,7 @@ app.post("/guardarOrden", (req, res) =>{ //boton guardar orden de cliente nuevo 
                     const nuevoDireccionId = resultDireccion.rows[0].id;
 
                     // PASO 3: Insertar orden con dirección asociada
-                    db.query(`INSERT INTO ordenes_servicio (id_cliente, id_cliente_direccion, fecha_servicio, estado, cliente_nombre, cliente_email, cliente_rfc, cliente_telefono, id_usu_tecnico, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, datos_iniciales_admin) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
+                    db.query(`INSERT INTO ordenes_servicio (create_at, id_cliente, id_cliente_direccion, fecha_servicio, estado, cliente_nombre, cliente_email, cliente_rfc, cliente_telefono, id_usu_tecnico, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, datos_iniciales_admin) VALUES ((now() AT TIME ZONE 'America/Mexico_City')::date, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
                         [nuevoIdCliente, nuevoDireccionId, fecha, estado, nombreCliente, correo, rfc, telefono, tecnicoAsignado, id_tipo_equipo, id_marca, modelo, serie, volts, amperes, watts, presion_agua, descripcion_falla, snapshotAdmin],
                         (err, resultOrden) =>{
                             if(err){
@@ -2406,7 +2409,7 @@ app.get("/maquina/:id", async (req, res) => {
         const maqResult = await db.query(`
             SELECT m.*,
                    TO_CHAR(m.fecha_primer_registro, 'DD-MM-YYYY')       AS fecha_primer_registro_fmt,
-                   TO_CHAR(m.fecha_ultima_actualizacion, 'DD-MM-YYYY')  AS fecha_ultima_actualizacion_fmt,
+                   TO_CHAR(m.fecha_ultima_actualizacion AT TIME ZONE 'UTC' AT TIME ZONE 'America/Mexico_City', 'DD-MM-YYYY')  AS fecha_ultima_actualizacion_fmt,
                    c.nombre AS cliente_nombre,
                    c.email  AS cliente_email,
                    c.rfc    AS cliente_rfc,
