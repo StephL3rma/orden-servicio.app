@@ -1,0 +1,4 @@
+# Las librerias de /vendor se guardan tal cual vienen de su autor. Si git les
+# cambia los saltos de linea deja de cuadrar su huella y ya no se puede
+# comprobar que sean las originales.
+public/vendor/** -text
