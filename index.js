@@ -162,6 +162,18 @@ function registrarEdicion(folio, idUsuario, previo, ahora) {
 
 // Fragmento SQL que se agrega al SET de un UPDATE de ordenes_servicio.
 // En cuanto el técnico guarda algo, la orden queda bloqueada para el admin.
+// Un tecnico solo tiene que poder abrir las ordenes que le tocaron; el admin,
+// todas. Sin esto, cualquiera con sesion podia bajar el PDF de una orden ajena
+// con solo cambiar el numero en la direccion.
+async function puedeVerLaOrden(req, idOrden) {
+    if (req.session.role === 1) return true;
+    const id = parseInt(idOrden);
+    if (!Number.isInteger(id)) return false;
+    const r = await db.query("SELECT 1 FROM ordenes_servicio WHERE id=$1 AND id_usu_tecnico=$2",
+                             [id, req.session.userId]);
+    return r.rows.length > 0;
+}
+
 function marcarIntervencionTecnico(req) {
     if (req.session.role !== 2) return '';
     return `, intervenida_por_tecnico = TRUE,
@@ -186,10 +198,11 @@ app.use(express.static('public', {
 }));
 
 // Ruta protegida para servir archivos de órdenes (solo usuarios autenticados)
-app.get('/archivos/:folio/:filename', (req, res) => {
+app.get('/archivos/:folio/:filename', async (req, res) => {
     if (!req.session.user) {
         return res.status(401).send('No autorizado - Debe iniciar sesión');
     }
+    if (!await puedeVerLaOrden(req, req.params.folio)) return res.status(403).send('Acceso no autorizado');
 
     // El folio tiene que ser un numero y el nombre un archivo suelto. Sin esto,
     // un '..%2f..%2f..' en la URL permite leer cualquier archivo del servidor,
@@ -586,11 +599,12 @@ app.get("/folioFiltrado", (req, res) => {
 });
 
 // Vista de detalle de orden (historial inmutable + archivos)
-app.get("/orden/:id", (req, res) => {
+app.get("/orden/:id", async (req, res) => {
     if (!req.session.user) {
         req.session.error = 'No estás autenticado';
         return res.redirect("/");
     }
+    if (!await puedeVerLaOrden(req, req.params.id)) return res.status(403).send("Esta orden no es tuya.");
 
     const ordenId = req.params.id;
 
@@ -1237,6 +1251,7 @@ app.get("/imprimir-orden/:id", async (req, res) => {
         req.session.error = 'No estás autenticado';
         return res.redirect("/");
     }
+    if (!await puedeVerLaOrden(req, req.params.id)) return res.status(403).send("Esta orden no es tuya.");
 
     try {
         const ordenId = parseInt(req.params.id);
@@ -1950,13 +1965,14 @@ app.post('/guardar-firmas', (req, res) => {
         });
 
 // Regenerar PDF de una orden específica (usando snapshot inmutable)
-app.get("/regenerar-pdf/:id", (req, res) => {
+app.get("/regenerar-pdf/:id", async (req, res) => {
     if (!req.session.user) {
         req.session.error = 'No estás autenticado';
         return res.redirect("/");
     }
 
     const ordenId = req.params.id;
+    if (!await puedeVerLaOrden(req, ordenId)) return res.status(403).send("Esta orden no es tuya.");
 
     // Consultar datos completos de la orden (snapshot inmutable) con técnico asignado
     db.query(`
@@ -2048,13 +2064,14 @@ app.get("/regenerar-pdf/:id", (req, res) => {
     });
 });
 
-app.get("/regenerar-pdf-seguimiento/:id", (req, res) => {
+app.get("/regenerar-pdf-seguimiento/:id", async (req, res) => {
     if (!req.session.user) {
         req.session.error = 'No estás autenticado';
         return res.redirect("/");
     }
 
     const ordenId = req.params.id;
+    if (!await puedeVerLaOrden(req, ordenId)) return res.status(403).send("Esta orden no es tuya.");
 
     // Consultar datos completos de la orden
     db.query(`
